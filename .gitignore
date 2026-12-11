@@ -1,0 +1,19 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+*.local
+
+# Android / Capacitor native build artifacts
+android/.gradle/
+android/app/build/
+android/build/
+*.keystore
+*.jks
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
