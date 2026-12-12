@@ -29,6 +29,8 @@ import {
   MODEL_PRESETS,
   PROVIDER_DISPLAY_NAMES,
   SKILL_REGISTRY,
+  blueprintFromTraits,
+  describeBlueprint,
   getGuidedIntakeChips,
   routeSkills,
   synthesizeToy,
@@ -37,6 +39,7 @@ import { hasEnvApiKeyForMode } from '../config/envKeys';
 import { utf8ByteLength, verifyAndRepairToy } from '../runtime';
 
 const PROMPT_IDEAS = [
+  { label: 'Sudoku 9×9 Puzzle', prompt: 'Playable 9x9 Sudoku puzzle with Easy/Hard modes and pencil notes' },
   { label: 'Flappy × Angry Birds (Moon)', prompt: 'Flappy Bird × Angry Birds in Moon Gravity' },
   { label: 'Neon Space Dodger', prompt: 'Neon Space Dodger with Turbo Mode' },
   { label: 'Orbit Gravity Sandbox', prompt: 'Orbit Gravity Sandbox' },
@@ -55,6 +58,7 @@ const LAYOUT_OPTIONS: Array<{ id: ButtonLayout; label: string }> = [
 
 const ENGINE_CHIPS: Array<{ mode: ProviderMode; label: string; isByok?: boolean }> = [
   { mode: 'pollinations', label: 'Free Open AI (No Key)' },
+  { mode: 'puter', label: 'Puter AI (Free Claude/GPT)' },
   { mode: 'openrouter', label: 'OpenRouter (Free/Paid)', isByok: true },
   { mode: 'gemini', label: 'Gemini (Free Tier)', isByok: true },
   { mode: 'claude', label: 'Claude', isByok: true },
@@ -102,6 +106,7 @@ export function CreatorStudio({
   const [building, setBuilding] = useState(false);
   const [progress, setProgress] = useState<BuildProgressEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [providerFailed, setProviderFailed] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -120,10 +125,13 @@ export function CreatorStudio({
     };
     setActiveProvider(next);
     onUpdateProvider?.(next);
+    setError(null);
+    setProviderFailed(false);
     if (modeChanged) {
       const needsKey = isByokMode(nextMode) && !next.apiKey?.trim() && !hasEnvApiKeyForMode(nextMode);
       setKeyDrawerOpen(needsKey);
     }
+    return next;
   };
 
   // Cancel any in-flight synthesis when the studio unmounts.
@@ -136,8 +144,13 @@ export function CreatorStudio({
   };
 
   const liveRoute = useMemo(
-    () => routeSkills(prompt.trim() || 'Flappy Bird × Angry Birds arcade game'),
+    () => routeSkills(prompt.trim() || 'Playable 9x9 Sudoku puzzle with notes'),
     [prompt],
+  );
+
+  const offlineMatchLabel = useMemo(
+    () => describeBlueprint(blueprintFromTraits(liveRoute.traits)),
+    [liveRoute.traits],
   );
 
   const guidedChips = useMemo(
@@ -147,6 +160,7 @@ export function CreatorStudio({
 
   const appendFragment = (fragment: string) => {
     setError(null);
+    setProviderFailed(false);
     setPrompt((prev) => {
       const trimmed = prev.trim();
       if (!trimmed) return fragment;
@@ -155,16 +169,22 @@ export function CreatorStudio({
     });
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    e?.preventDefault();
+  const executeSynthesis = async (targetProvider: ProviderConfig, allowOfflineFallback: boolean) => {
     if (building) return;
-    const cleanPrompt = prompt.trim() || PROMPT_IDEAS[0].prompt;
+    const cleanPrompt = prompt.trim();
+    if (!cleanPrompt) {
+      setError('Describe what you want to build first (or tap an Instant Idea below).');
+      setProviderFailed(false);
+      return;
+    }
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     const { signal } = controller;
     setBuilding(true);
     setError(null);
+    setProviderFailed(false);
     setProgress({
       stage: 'intake',
       label: 'Starting synthesis pipeline...',
@@ -185,7 +205,8 @@ export function CreatorStudio({
 
       const app = await synthesizeToy({
         prompt: cleanPrompt,
-        provider: activeProvider,
+        provider: targetProvider,
+        allowOfflineFallback,
         customization: {
           ...(selectedPalette ? { palette: selectedPalette, badgeColor: selectedPalette.primary } : {}),
           buttonLayout,
@@ -207,6 +228,7 @@ export function CreatorStudio({
         });
         if (!verified.report.passed) {
           setError(verified.report.errors.join(' · ') || 'Toy failed safety verification.');
+          setProviderFailed(targetProvider.mode !== 'builtin-smart');
           setBuilding(false);
           return;
         }
@@ -220,8 +242,14 @@ export function CreatorStudio({
     } catch (err) {
       if (signal.aborted) return;
       setError(err instanceof Error ? err.message : 'Failed to synthesize toy.');
+      setProviderFailed(targetProvider.mode !== 'builtin-smart');
       setBuilding(false);
     }
+  };
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    await executeSynthesis(activeProvider, activeProvider.mode === 'builtin-smart');
   };
 
   return (
@@ -244,7 +272,9 @@ export function CreatorStudio({
             <div>
               <h2 className="text-base font-bold leading-tight">Creator Studio</h2>
               <p className="text-xs text-slate-400">
-                Describe any game, synth, sandbox, or tool — built offline with curated OS skills
+                {activeProvider.mode === 'builtin-smart'
+                  ? 'Built instantly offline with 8 interactive OS app engines'
+                  : `Live AI synthesis via ${PROVIDER_DISPLAY_NAMES[activeProvider.mode]} (no silent fake fallbacks)`}
               </p>
             </div>
           </div>
@@ -309,8 +339,34 @@ export function CreatorStudio({
               })}
             </div>
 
+            {(activeProvider.mode === 'pollinations' || activeProvider.mode === 'puter') && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+                  Model:
+                </span>
+                {MODEL_PRESETS[activeProvider.mode].map((preset) => {
+                  const currentModel = activeProvider.model || DEFAULT_MODELS[activeProvider.mode as Exclude<ProviderMode, 'builtin-smart'>];
+                  const isActive = currentModel === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => updateEngine({ model: preset.id })}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
+                        isActive
+                          ? 'bg-cyan-400/20 text-cyan-200 border-cyan-400/50'
+                          : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Collapsible inline API key / Ollama config drawer */}
-            {keyDrawerOpen && activeProvider.mode !== 'builtin-smart' && activeProvider.mode !== 'pollinations' && (
+            {keyDrawerOpen && (isByokMode(activeProvider.mode) || activeProvider.mode === 'ollama') && (
               <div
                 data-testid="creator-apikey-drawer"
                 className="pt-2 mt-1 border-t border-white/10 space-y-2"
@@ -396,7 +452,7 @@ export function CreatorStudio({
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
                     Model:
                   </span>
-                  {MODEL_PRESETS[activeProvider.mode].map((preset) => {
+                  {(MODEL_PRESETS[activeProvider.mode as Exclude<ProviderMode, 'builtin-smart'>] ?? []).map((preset) => {
                     const currentModel = activeProvider.model || DEFAULT_MODELS[activeProvider.mode as Exclude<ProviderMode, 'builtin-smart'>];
                     const isActive = currentModel === preset.id;
                     return (
@@ -432,13 +488,14 @@ export function CreatorStudio({
               onChange={(e) => {
                 setPrompt(e.target.value);
                 setError(null);
+                setProviderFailed(false);
               }}
-              placeholder="e.g. Flappy Bird × Angry Birds in Moon Gravity with Zen Mode for Xayn..."
+              placeholder="e.g. Playable 9x9 Sudoku puzzle with Easy/Hard modes, or Neon Space Dodger for Xayn..."
               className="w-full rounded-2xl bg-slate-900/80 border border-white/15 focus:border-cyan-400/70 focus:ring-2 focus:ring-cyan-400/20 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 outline-none resize-none"
             />
           </div>
 
-          {/* 7 Rich Starter Idea Chips */}
+          {/* Starter Idea Chips */}
           <div className="space-y-1.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               Instant Ideas
@@ -451,6 +508,7 @@ export function CreatorStudio({
                   onClick={() => {
                     setPrompt(idea.prompt);
                     setError(null);
+                    setProviderFailed(false);
                   }}
                   className="px-3 py-1.5 rounded-full text-xs font-medium bg-white/8 hover:bg-cyan-400/20 hover:text-cyan-200 border border-white/10 transition cursor-pointer"
                 >
@@ -468,7 +526,9 @@ export function CreatorStudio({
                 <span>Auto-Selected Skill Router</span>
               </div>
               <span className="text-[11px] text-slate-400 capitalize">
-                {liveRoute.category} · {liveRoute.traits.suggestedTitle}
+                {activeProvider.mode === 'builtin-smart'
+                  ? `Offline template: ${offlineMatchLabel}`
+                  : `${liveRoute.category} · ${liveRoute.traits.suggestedTitle}`}
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -486,6 +546,11 @@ export function CreatorStudio({
                 );
               })}
             </div>
+            {activeProvider.mode === 'builtin-smart' && (
+              <p className="text-[11px] text-slate-400">
+                Offline Templates builds from 8 built-in interactive engines (Arcade, Puzzle/Sudoku, Physics, Music, Art, Timers, Tools, Study). Switch to Free Open AI or Puter AI above to synthesize arbitrary custom apps from scratch.
+              </p>
+            )}
           </div>
 
           {/* Guided Intake Modifier Chips */}
@@ -621,14 +686,74 @@ export function CreatorStudio({
             </div>
           )}
 
-          {/* Error Display */}
+          {/* Error Display + 1-Click Recovery */}
           {error && (
             <div
               role="alert"
-              className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-3 text-xs text-rose-200 flex items-start gap-2"
+              data-testid="creator-error-banner"
+              className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-3.5 text-xs text-rose-100 space-y-2.5"
             >
-              <AlertTriangle size={16} className="shrink-0 text-rose-400 mt-0.5" />
-              <span>{error}</span>
+              <div className="flex items-start gap-2">
+                <AlertTriangle size={16} className="shrink-0 text-rose-400 mt-0.5" />
+                <div className="space-y-0.5">
+                  <div className="font-bold text-rose-200">
+                    {providerFailed
+                      ? `${PROVIDER_DISPLAY_NAMES[activeProvider.mode]} did not complete this app (nothing was added to Home)`
+                      : 'Could not create app'}
+                  </div>
+                  <p className="text-rose-200/90 leading-relaxed">{error}</p>
+                </div>
+              </div>
+              {providerFailed && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    data-testid="creator-retry-btn"
+                    disabled={building}
+                    onClick={() => executeSynthesis(activeProvider, false)}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 font-semibold border border-white/15 transition cursor-pointer"
+                  >
+                    Retry AI
+                  </button>
+                  {activeProvider.mode !== 'puter' && (
+                    <button
+                      type="button"
+                      data-testid="creator-switch-puter-btn"
+                      disabled={building}
+                      onClick={() => {
+                        const next = updateEngine({ mode: 'puter', model: DEFAULT_MODELS.puter });
+                        void executeSynthesis(next, false);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/30 text-cyan-200 font-semibold border border-cyan-400/40 transition cursor-pointer"
+                    >
+                      Switch to Puter Free AI
+                    </button>
+                  )}
+                  {activeProvider.mode !== 'openrouter' && (
+                    <button
+                      type="button"
+                      data-testid="creator-switch-byok-btn"
+                      disabled={building}
+                      onClick={() => {
+                        updateEngine({ mode: 'openrouter' });
+                        setKeyDrawerOpen(true);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 font-semibold border border-amber-400/40 transition cursor-pointer"
+                    >
+                      Paste Free API Key
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="creator-fallback-offline-btn"
+                    disabled={building}
+                    onClick={() => executeSynthesis({ mode: 'builtin-smart' }, true)}
+                    className="px-2.5 py-1.5 rounded-xl bg-violet-400/20 hover:bg-violet-400/30 text-violet-200 font-semibold border border-violet-400/40 transition cursor-pointer"
+                  >
+                    Build Offline Template ({offlineMatchLabel})
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

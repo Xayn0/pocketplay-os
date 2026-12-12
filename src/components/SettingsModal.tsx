@@ -25,8 +25,14 @@ const PROVIDER_OPTIONS: Array<{ mode: ProviderMode; label: string; desc: string;
   {
     mode: 'pollinations',
     label: 'Free Open AI · Pollinations (No Key)',
-    desc: 'Real AI HTML5 generation with zero API key required, plus automatic offline fallback.',
+    desc: 'Fast, compact live AI HTML5 generation with zero API key required (1 request per 45s per IP).',
     badge: 'Zero Key',
+  },
+  {
+    mode: 'puter',
+    label: 'Puter Free AI · Claude / GPT (No Key)',
+    desc: 'Access GPT-4o Mini, Claude Sonnet 4, Gemini 2.5 Flash & DeepSeek directly via Puter.js with zero API keys.',
+    badge: 'Free Models',
   },
   {
     mode: 'openrouter',
@@ -264,7 +270,7 @@ export function SettingsModal({
               </h3>
               <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300 font-semibold">
                 <ShieldCheck size={13} />
-                Offline Fallback Always Active
+                Honest Errors · Opt-In Offline Fallback
               </span>
             </div>
 
@@ -339,11 +345,11 @@ export function SettingsModal({
                     />
                   </div>
 
-                  {providerDraft.mode === 'pollinations' ? (
+                  {providerDraft.mode === 'pollinations' || providerDraft.mode === 'puter' ? (
                     <div className="space-y-1 flex flex-col justify-end">
                       <div className="rounded-xl bg-emerald-400/12 border border-emerald-400/30 px-3 py-2 text-[11px] font-semibold text-emerald-200 flex items-center gap-1.5">
                         <ShieldCheck size={14} className="shrink-0" />
-                        No API key needed — free open endpoint
+                        No API key needed — free browser AI
                       </div>
                     </div>
                   ) : providerDraft.mode === 'ollama' ? (

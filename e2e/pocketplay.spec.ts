@@ -180,3 +180,53 @@ test('delete a custom toy, clean slate, and restore starters', async ({ page }) 
   await expect(page.getByTestId('toy-icon-flapsling')).toBeVisible();
   await expect.poll(async () => (await toyTitles(page)).length).toBeGreaterThanOrEqual(starterTitles.length);
 });
+
+test('creating "sodoku game" builds a playable 9x9 Sudoku puzzle and AI errors never add duplicate apps', async ({
+  page,
+}, testInfo) => {
+  await openHome(page);
+  const initialCount = await page.getByTestId('toy-card').count();
+
+  // Route Pollinations to 402 rate limit -> must show error banner & add ZERO apps to Home Screen.
+  await page.route('**/text.pollinations.ai/**', (route) =>
+    route.fulfill({
+      status: 402,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        status: 402,
+        error: { code: 'FREE_LIMIT', message: 'Free limit reached: 1 reply every 45 seconds per IP. Retry after 19s' },
+      }),
+    }),
+  );
+
+  await page.getByTestId('btn-create-toy').click();
+  await page.getByTestId('engine-chip-pollinations').click();
+  await page.getByTestId('creator-prompt-input').fill('sodoku game');
+  await page.getByTestId('creator-submit-btn').click();
+
+  await expect(page.getByTestId('creator-error-banner')).toBeVisible();
+  await expect(page.getByTestId('creator-error-banner')).toContainText(/45s|Retry after 19s|cooldown/i);
+  await expect(page.getByTestId('creator-fallback-offline-btn')).toBeVisible();
+
+  // Clear Chromium's expected network log from our mocked 402 response above.
+  problems = problems.filter((entry) => !/status of 402/i.test(entry));
+
+  // Closing the modal leaves Home Screen untouched (zero duplicates created on failure).
+  await page.getByRole('button', { name: /Close Creator Studio/i }).click();
+  await expect(page.getByTestId('toy-card')).toHaveCount(initialCount);
+
+  // Switch to the built-in Smart Engine and create "sodoku game" -> builds a real 9x9 Sudoku inside the sandboxed iframe.
+  await page.unroute('**/text.pollinations.ai/**');
+  await page.getByTestId('btn-create-toy').click();
+  await expect(page.getByTestId('creator-modal')).toBeVisible();
+  await page.getByTestId('engine-chip-builtin-smart').click();
+  await page.getByTestId('creator-prompt-input').fill('sodoku game');
+  await page.getByTestId('creator-submit-btn').click();
+  await expect(page.getByTestId('toy-runner')).toBeVisible();
+  const frame = page.frameLocator('[data-testid="toy-runner-iframe"]');
+  await expect(frame.locator('[data-pz-cell]')).toHaveCount(81);
+  await expect(frame.locator('.pz-key')).toHaveCount(10); // digits 1-9 + erase
+
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/sudoku-${testInfo.project.name}.png` });
+});
