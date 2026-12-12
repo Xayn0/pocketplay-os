@@ -283,11 +283,19 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function buildCustomization(t: ExtractedTraits, override?: Partial<ToyCustomization>): ToyCustomization {
+function buildCustomization(
+  prompt: string,
+  t: ExtractedTraits,
+  matchedKnownArchetype: boolean,
+  override?: Partial<ToyCustomization>,
+): ToyCustomization {
   const palette = resolvePalette(t.paletteHint, t.themeModeHint, preset(DEFAULT_PALETTE[t.archetype]));
+  const subtitle = matchedKnownArchetype
+    ? capitalize(describeBlueprint(blueprintFromTraits(t)))
+    : prompt.trim().slice(0, 44) || 'Custom AI App';
   const base: ToyCustomization = {
     title: t.suggestedTitle,
-    subtitle: capitalize(describeBlueprint(blueprintFromTraits(t))),
+    subtitle,
     icon: t.suggestedIcon,
     badgeColor: palette.primary,
     palette,
@@ -739,6 +747,57 @@ function partsFor(bp: ToyBlueprint): ArchetypeParts {
   }
 }
 
+function escSvg(paths: string): string {
+  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+}
+
+function renderIconHtml(icon: string): string {
+  switch (icon.trim().toLowerCase()) {
+    case 'grid':
+      return escSvg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>');
+    case 'file-text':
+      return escSvg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>');
+    case 'crown':
+      return escSvg('<path d="M2 18h20l-2-10-5 4-3-6-3 6-5-4-2 10z"/>');
+    case 'wallet':
+      return escSvg('<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2"/><path d="M3 5v14a2 2 0 0 0 2 2h15"/>');
+    case 'flame':
+      return escSvg('<path d="M12 2c1 4 4 6 4 10a4 4 0 1 1-8 0c0-2 1-4 2-6 0 2 1 3 2 3 0-3 0-5 0-7z"/>');
+    case 'gamepad':
+      return escSvg('<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/>');
+    case 'orbit':
+      return escSvg('<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(35 12 12)"/>');
+    case 'bot':
+      return escSvg('<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/>');
+    case 'music':
+      return escSvg('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>');
+    case 'palette':
+      return escSvg('<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1"/><circle cx="13" cy="8" r="1"/><circle cx="15" cy="12" r="1"/>');
+    case 'timer':
+      return escSvg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 3h6"/>');
+    case 'book-open':
+      return escSvg('<path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/>');
+    case 'dices':
+      return escSvg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/>');
+    case 'calculator':
+      return escSvg('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M14 10h2M8 14h2M14 14h2M8 18h2M14 18h2"/>');
+    case 'rocket':
+      return escSvg('<path d="M12 2c4 3 5 8 4 12l-4 3-4-3c-1-4 0-9 4-12z"/><circle cx="12" cy="9" r="1.5"/>');
+    case 'layers':
+      return escSvg('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/>');
+    case 'check-square':
+      return escSvg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 12 3 3 5-5"/>');
+    case 'app-window':
+    case 'sparkles':
+      return escSvg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>');
+    default:
+      if (/^[a-z0-9-]+$/i.test(icon.trim())) {
+        return escSvg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6"/>');
+      }
+      return escHtml(icon);
+  }
+}
+
 function shellCss(p: ThemePalette): string {
   const fb = PRESET_PALETTES[0];
   return `:root{--pp-primary:${safeColor(p.primary, fb.primary)};--pp-secondary:${safeColor(p.secondary, fb.secondary)};--pp-bg:${safeColor(p.bg, fb.bg)};--pp-surface:${safeColor(p.surface, fb.surface)};--pp-text:${safeColor(p.text, fb.text)};--pp-mode:${p.mode === 'light' ? 'light' : 'dark'};--pp-muted:color-mix(in srgb,var(--pp-text) 62%,transparent);--pp-line:color-mix(in srgb,var(--pp-text) 14%,transparent);color-scheme:${p.mode === 'light' ? 'light' : 'dark'}}
@@ -748,7 +807,7 @@ button,input,select,textarea,output{font:inherit;color:inherit}
 #pp-app{position:relative;display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:radial-gradient(120% 70% at 50% -10%,color-mix(in srgb,var(--pp-primary) 14%,transparent),transparent 60%),var(--pp-bg)}
 .pp-header{order:0;display:flex;align-items:center;gap:8px;padding:10px 14px 4px;min-height:44px;flex-wrap:wrap}
 .pp-title{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;letter-spacing:-.01em;min-width:0}
-.pp-icon{font-size:20px}
+.pp-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:color-mix(in srgb,var(--pp-primary) 16%,transparent);color:var(--pp-primary);font-size:15px;flex:none}
 .pp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pp-sub{font-size:12px;color:var(--pp-muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pp-creator{margin-left:auto;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--pp-secondary) 18%,transparent);color:var(--pp-secondary);border:1px solid color-mix(in srgb,var(--pp-secondary) 40%,transparent);white-space:nowrap}
@@ -850,7 +909,7 @@ ${parts.css}
 <body>
 <div id="pp-app" class="layout-${layout} pp-vis-normal" data-archetype="${bp.archetype}">
 <header class="pp-header">
-<div class="pp-title"><span class="pp-icon" aria-hidden="true">${escHtml(c.icon)}</span><span class="pp-name">${escHtml(c.title)}</span></div>
+<div class="pp-title"><span class="pp-icon" aria-hidden="true">${renderIconHtml(c.icon)}</span><span class="pp-name">${escHtml(c.title)}</span></div>
 ${c.subtitle ? `<span class="pp-sub">${escHtml(c.subtitle)}</span>` : ''}
 ${creator}
 </header>
@@ -983,13 +1042,74 @@ export function readBlueprint(html: string): ToyBlueprint | undefined {
   }
 }
 
-function embedBlueprint(html: string, bp: ToyBlueprint): string {
-  const meta = `<meta name="pp-blueprint" content="${encodeURIComponent(JSON.stringify(bp))}">`;
-  if (/<meta name="pp-blueprint" content="[^"]*">/.test(html)) {
-    return html.replace(/<meta name="pp-blueprint" content="[^"]*">/, meta);
+const GENERIC_TITLES = new Set([
+  'document', 'untitled', 'app', 'toy', 'mini app', 'mini-app', 'pocketplay', 'pocketplay os',
+  'html', 'index', 'dodge rush', 'custom app', 'new app',
+]);
+
+/** Returns true when a version was generated by a remote LLM rather than offline templates. */
+export function isAiGeneratedHtml(html: string): boolean {
+  return /<meta\b[^>]*name=["']pp-origin["'][^>]*content=["']ai["']/i.test(html);
+}
+
+function embedAiOrigin(html: string): string {
+  const withoutBlueprint = html.replace(/<meta\s+name=["']pp-blueprint["'][^>]*>\s*/gi, '');
+  if (isAiGeneratedHtml(withoutBlueprint)) return withoutBlueprint;
+  const meta = '<meta name="pp-origin" content="ai">';
+  if (/<head[^>]*>/i.test(withoutBlueprint)) return withoutBlueprint.replace(/<head([^>]*)>/i, `<head$1>\n${meta}`);
+  if (/<html[^>]*>/i.test(withoutBlueprint)) return withoutBlueprint.replace(/<html([^>]*)>/i, `<html$1><head>${meta}</head>`);
+  return withoutBlueprint;
+}
+
+/** Extracts a concise, non-generic `<title>` from model-generated HTML. */
+export function extractTitleFromHtml(html: string): string | undefined {
+  const m = /<title[^>]*>([^<]{2,60})<\/title>/i.exec(html);
+  if (!m) return undefined;
+  const decoded = m[1]
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+[—–|-]\s*PocketPlay.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!decoded || decoded.length < 2 || decoded.length > 36) return undefined;
+  if (GENERIC_TITLES.has(decoded.toLowerCase())) return undefined;
+  return decoded;
+}
+
+/**
+ * Updates metadata attributes and `--pp-*` CSS variables inside AI-generated HTML
+ * when customizing title, palette, or layout without wiping custom AI logic.
+ */
+export function patchCustomAppHtml(html: string, customization: ToyCustomization): string {
+  let out = html;
+  const safeTitle = escHtml(customization.title);
+  if (/<title[^>]*>[\s\S]*?<\/title>/i.test(out)) {
+    out = out.replace(/<title[^>]*>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
   }
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>\n${meta}`);
-  return html;
+  const p = customization.palette;
+  if (/<html\b/i.test(out)) {
+    if (/data-theme-mode=["'][^"']*["']/i.test(out)) {
+      out = out.replace(/data-theme-mode=["'][^"']*["']/i, `data-theme-mode="${escHtml(p.mode)}"`);
+    }
+    if (/data-button-layout=["'][^"']*["']/i.test(out)) {
+      out = out.replace(/data-button-layout=["'][^"']*["']/i, `data-button-layout="${escHtml(customization.buttonLayout)}"`);
+    }
+  }
+  const vars: Array<[string, string]> = [
+    ['--pp-primary', safeColor(p.primary, '#ff6d5a')],
+    ['--pp-secondary', safeColor(p.secondary, '#818cf8')],
+    ['--pp-bg', safeColor(p.bg, '#141519')],
+    ['--pp-surface', safeColor(p.surface, '#1e2027')],
+    ['--pp-text', safeColor(p.text, '#f3f4f6')],
+  ];
+  for (const [varName, val] of vars) {
+    const varRe = new RegExp(`(${varName}\\s*:\\s*)([^;}\\n]+)`, 'gi');
+    out = out.replace(varRe, `$1${val}`);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -1055,7 +1175,7 @@ async function generateHtml(
       });
       throwIfAborted(signal);
       await emit('lint', 'Linting model output', 0.68);
-      let report = verifyToyHtml(embedBlueprint(res.html, bp));
+      let report = verifyToyHtml(embedAiOrigin(res.html));
       let finalNotes = res.notes;
 
       // Skip instant self-repair on Pollinations (45s IP rate limit would trigger HTTP 402);
@@ -1082,7 +1202,7 @@ async function generateHtml(
           });
           throwIfAborted(signal);
           await emit('lint', 'Re-verifying repaired output', 0.79);
-          report = verifyToyHtml(embedBlueprint(repairedRes.html, bp));
+          report = verifyToyHtml(embedAiOrigin(repairedRes.html));
           if (!report.passed) {
             throw new Error(`model output failed verification (${report.errors.join('; ')})`);
           }
@@ -1129,20 +1249,33 @@ export async function synthesizeToy(request: SynthesizeRequest): Promise<ToyApp>
     const route = routeSkills(prompt, request.categoryHint);
     await emit('skills', `Loaded ${route.skills.length} curated skills`, 0.15, { skills: route.skills });
     const bp = blueprintFromTraits(route.traits);
-    const customization = buildCustomization(route.traits, request.customization);
-    await emit('blueprint', `Blueprint: ${describeBlueprint(bp)}`, 0.3, {
+    const customization = buildCustomization(prompt, route.traits, route.traits.matchedKnownArchetype, request.customization);
+    await emit('blueprint', `Blueprint: ${route.traits.matchedKnownArchetype ? describeBlueprint(bp) : customization.title}`, 0.3, {
       detail: `${customization.title} · ${customization.palette.name} · controls ${customization.buttonLayout}`,
       skills: route.skills,
     });
 
     const id = makeId();
-    const slug = `${slugify(customization.title)}-${id.slice(-4)}`;
+    const initialSlug = `${slugify(customization.title)}-${id.slice(-4)}`;
     const capabilities = capabilitiesFor(route.skills);
     throwIfAborted(request.signal);
     const gen = await generateHtml(
-      bp, customization, slug, route.skills, capabilities, prompt, request.provider, emit, undefined, request.signal, request.allowOfflineFallback === true,
+      bp, customization, initialSlug, route.skills, capabilities, prompt, request.provider, emit, undefined, request.signal, request.allowOfflineFallback === true,
     );
     throwIfAborted(request.signal);
+
+    // If a remote AI model produced a clean <title> and the prompt wasn't explicitly named, refine title.
+    if (gen.usedProvider && !request.customization?.title && !route.traits.explicitTitle) {
+      const htmlTitle = extractTitleFromHtml(gen.html);
+      const wordCount = prompt.split(/\s+/).filter(Boolean).length;
+      if (htmlTitle && (customization.title === 'Custom App' || (!route.traits.matchedKnownArchetype && wordCount > 7))) {
+        customization.title = htmlTitle;
+      }
+      if (!route.traits.matchedKnownArchetype) {
+        customization.subtitle = 'Custom AI App';
+      }
+    }
+    const slug = `${slugify(customization.title)}-${id.slice(-4)}`;
 
     await emit('verify', gen.report.passed ? `Verified · score ${gen.report.score}` : 'Verification warnings', 0.84, {
       detail: [...gen.report.errors, ...gen.report.warnings].join('; ') || undefined,
@@ -1150,11 +1283,14 @@ export async function synthesizeToy(request: SynthesizeRequest): Promise<ToyApp>
     await emit('package', 'Packaging version 1', 0.94);
 
     const now = Date.now();
+    const initialLabel = gen.usedProvider
+      ? `${customization.title}`
+      : capitalize(describeBlueprint(bp));
     const version: ToyVersion = {
       version: 1,
       timestamp: now,
       prompt,
-      changelog: [`Initial build: ${capitalize(describeBlueprint(bp))}.`, ...gen.notes].join(' '),
+      changelog: [`Initial build: ${initialLabel}.`, ...gen.notes].join(' '),
       skillsUsed: route.skills,
       html: gen.html,
       sizeBytes: byteLength(gen.html),
@@ -1324,6 +1460,12 @@ export async function evolveToy(app: ToyApp, evolutionPrompt: string, options: E
   try {
     await emit('intake', 'Reading your change request', 0.05, { detail: prompt.slice(0, 120) });
     const latest = app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1];
+    const aiBuilt = latest ? isAiGeneratedHtml(latest.html) : false;
+    if (aiBuilt && !isRemoteProvider(options.provider)) {
+      throw new Error(
+        'This custom app was built with live AI. Switch to an AI engine (Pollinations, Puter, or BYOK) to evolve its code, or use Customize to update its name, icon, and palette.',
+      );
+    }
     const current = (latest && readBlueprint(latest.html)) ?? blueprintFromTraits(routeSkills(app.description, app.category).traits);
     const plan = planEvolution(app, prompt, current);
     const skills = skillsForBlueprint(plan.blueprint, latest?.skillsUsed ?? []);
