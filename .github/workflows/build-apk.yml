@@ -1,0 +1,75 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Add Android platform (first run only)
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+
+      - name: Configure Android project
+        run: node scripts/configure-android.mjs
+
+      - name: Sync web assets into Android
+        run: npx cap sync android
+
+      - name: Assemble debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/PocketPlay-OS-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketPlay-OS-debug-apk
+          path: dist-apk/PocketPlay-OS-debug.apk
+
+      - name: Publish latest-apk release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NOTES="Debug build of PocketPlay OS from commit ${GITHUB_SHA}. Enable 'Install unknown apps' on your phone to sideload."
+          if gh release view latest-apk >/dev/null 2>&1; then
+            gh release upload latest-apk dist-apk/PocketPlay-OS-debug.apk --clobber
+            gh release edit latest-apk --notes "$NOTES" --target "${GITHUB_SHA}"
+          else
+            gh release create latest-apk dist-apk/PocketPlay-OS-debug.apk \
+              --title "PocketPlay OS — latest APK" \
+              --notes "$NOTES" \
+              --target "${GITHUB_SHA}"
+          fi
