@@ -37,8 +37,14 @@ export interface ToyRunnerProps {
   onEvolve: (
     prompt: string,
     onProgress: (ev: BuildProgressEvent) => void,
+    signal?: AbortSignal,
   ) => Promise<{ ok: boolean; error?: string }>;
 }
+
+/** After this many blocked navigations the toy is stopped instead of reloaded again. */
+const MAX_NAVIGATION_RESETS = 3;
+const HALTED_SRC_DOC =
+  '<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;height:100vh;background:#020617;color:#fda4af;font:14px system-ui,sans-serif;text-align:center;padding:24px">This toy was stopped because it kept trying to leave its sandbox.</body>';
 
 export function ToyRunner({
   app,
@@ -61,13 +67,21 @@ export function ToyRunner({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [copiedRemix, setCopiedRemix] = useState(false);
+  const [iframeKey, setIframeKey] = useState(0);
+  const [frameHalted, setFrameHalted] = useState(false);
+  const loadCountRef = useRef(0);
+  const loadedFrameRef = useRef<{ key: string; srcDoc: string } | null>(null);
+  const navigationResetsRef = useRef(0);
+  const evolveAbortRef = useRef<AbortController | null>(null);
 
   const activeVersion = useMemo(
     () => app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1],
     [app],
   );
 
-  const srcDoc = useMemo(() => buildSandboxedSrcDoc(app, activeVersion), [app, activeVersion]);
+  const builtSrcDoc = useMemo(() => buildSandboxedSrcDoc(app, activeVersion), [app, activeVersion]);
+  const srcDoc = frameHalted ? HALTED_SRC_DOC : builtSrcDoc;
+  const frameKey = `${app.id}-v${activeVersion?.version ?? app.currentVersion}-${app.updatedAt}-${iframeKey}`;
 
   useEffect(() => {
     setEvolveOpen(initialEvolveOpen);
@@ -75,7 +89,44 @@ export function ToyRunner({
 
   useEffect(() => {
     setRuntimeError(null);
+    setFrameHalted(false);
+    navigationResetsRef.current = 0;
   }, [app.id, app.currentVersion, app.updatedAt]);
+
+  // Cancel an in-flight evolution when the runner closes or switches to another toy.
+  useEffect(() => {
+    setEvolving(false);
+    setProgress(null);
+    setEvolveError(null);
+    return () => {
+      evolveAbortRef.current?.abort();
+      evolveAbortRef.current = null;
+    };
+  }, [app.id]);
+
+  /**
+   * A `srcdoc` document fires `load` exactly once. A second load for the same
+   * frame and document means the toy navigated itself (e.g. `location.href = ...`
+   * or a link), so remount the frame on the clean `srcdoc`.
+   */
+  const handleFrameLoad = () => {
+    const loaded = loadedFrameRef.current;
+    if (!loaded || loaded.key !== frameKey || loaded.srcDoc !== srcDoc) {
+      loadedFrameRef.current = { key: frameKey, srcDoc };
+      loadCountRef.current = 0;
+    }
+    loadCountRef.current += 1;
+    if (loadCountRef.current <= 1) return;
+
+    if (navigationResetsRef.current >= MAX_NAVIGATION_RESETS) {
+      setFrameHalted(true);
+      setRuntimeError('Toy stopped: it kept trying to navigate away from its sandbox.');
+      return;
+    }
+    navigationResetsRef.current += 1;
+    setIframeKey((k) => k + 1);
+    setRuntimeError('Blocked unexpected navigation inside toy sandbox.');
+  };
 
   useEffect(() => {
     let toastTimer: number | undefined;
@@ -112,11 +163,23 @@ export function ToyRunner({
   const runEvolution = async (text: string) => {
     const clean = text.trim();
     if (!clean || evolving) return;
+    evolveAbortRef.current?.abort();
+    const controller = new AbortController();
+    evolveAbortRef.current = controller;
+    const { signal } = controller;
     setEvolving(true);
     setEvolveError(null);
     setProgress({ stage: 'intake', label: 'Applying evolution...', progress: 0.1 });
 
-    const result = await onEvolve(clean, (ev) => setProgress(ev));
+    const result = await onEvolve(
+      clean,
+      (ev) => {
+        if (!signal.aborted) setProgress(ev);
+      },
+      signal,
+    );
+    if (signal.aborted) return;
+    evolveAbortRef.current = null;
     setEvolving(false);
     if (result.ok) {
       setEvolvePrompt('');
@@ -185,9 +248,10 @@ export function ToyRunner({
               type="button"
               data-testid="runner-customize-btn"
               onClick={onOpenCustomize}
-              title="Customize theme, layout & modes"
+              disabled={evolving}
+              title={evolving ? 'Wait for the evolution to finish' : 'Customize theme, layout & modes'}
               aria-label="Customize"
-              className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer"
+              className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Sliders size={14} className="text-violet-300" />
               <span className="hidden md:inline">Customize</span>
@@ -213,9 +277,10 @@ export function ToyRunner({
               type="button"
               data-testid="runner-timemachine-btn"
               onClick={onOpenTimeMachine}
-              title="Time Machine version history"
+              disabled={evolving}
+              title={evolving ? 'Wait for the evolution to finish' : 'Time Machine version history'}
               aria-label="Time Machine"
-              className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer"
+              className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <History size={14} className="text-emerald-300" />
               <span className="hidden lg:inline">History</span>
@@ -366,11 +431,12 @@ export function ToyRunner({
       <div className="relative flex-1 min-h-0 w-full bg-slate-950">
         <iframe
           ref={iframeRef}
-          key={`${app.id}-v${activeVersion?.version ?? app.currentVersion}-${app.updatedAt}`}
+          key={frameKey}
           data-testid="toy-runner-iframe"
           title={app.customization.title}
-          sandbox="allow-scripts allow-forms allow-pointer-lock allow-downloads"
+          sandbox="allow-scripts allow-forms allow-pointer-lock"
           srcDoc={srcDoc}
+          onLoad={handleFrameLoad}
           className="w-full h-full border-0 block bg-slate-950"
         />
 

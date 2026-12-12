@@ -481,6 +481,45 @@ describe('generated toy runtime', () => {
 // evolveToy
 // ---------------------------------------------------------------------------
 
+describe('cancellation', () => {
+  it('rejects with AbortError instead of returning a toy when aborted', async () => {
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(synthesizeToy({ prompt: 'snake game', signal: aborted.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+
+    const v1 = await synthesizeToy({ prompt: 'snake game' });
+    const midway = new AbortController();
+    const evolving = evolveToy(v1, 'light mode', {
+      signal: midway.signal,
+      onProgress: (e) => {
+        if (e.stage === 'blueprint') midway.abort();
+      },
+    });
+    await expect(evolving).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('does not fall back to the built-in engine when a provider call is cancelled', async () => {
+    const controller = new AbortController();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(new DOMException('aborted', 'AbortError'));
+    });
+    try {
+      await expect(
+        synthesizeToy({
+          prompt: 'snake game',
+          provider: { mode: 'ollama', endpoint: 'http://localhost:11434', model: 'x' },
+          signal: controller.signal,
+        }),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+});
+
 describe('evolveToy', () => {
   it('creates v2 and v3 while keeping prior versions intact', async () => {
     const v1 = await synthesizeToy({ prompt: 'flappy bird + angry birds game' });

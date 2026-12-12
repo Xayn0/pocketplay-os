@@ -5,8 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Least privilege by default; only the publish job can write.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-apk
@@ -15,8 +16,12 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -35,6 +40,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run tests
+        run: npm test
+
       - name: Build web app
         run: npm run build
 
@@ -47,6 +55,20 @@ jobs:
 
       - name: Sync web assets into Android
         run: npx cap sync android
+
+      # A fixed debug keystore keeps the signature stable so sideloaded updates install
+      # over the previous APK. Optional: without the secret Gradle generates a fresh one.
+      - name: Restore debug keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "${KEYSTORE_B64}" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "${KEYSTORE_B64}" | base64 --decode > "$HOME/.android/debug.keystore"
+            echo "Restored fixed debug keystore"
+          else
+            echo "ANDROID_DEBUG_KEYSTORE_B64 not set; using a generated debug keystore"
+          fi
 
       - name: Assemble debug APK
         run: |
@@ -64,6 +86,28 @@ jobs:
           name: PocketPlay-OS-debug-apk
           path: dist-apk/PocketPlay-OS-debug.apk
 
+  publish:
+    needs: apk
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: PocketPlay-OS-debug-apk
+          path: dist-apk
+
+      # `gh release edit --target` does not move an existing tag, so move it explicitly.
+      - name: Point latest-apk tag at this commit
+        run: |
+          git tag -f latest-apk "$GITHUB_SHA"
+          git push -f origin refs/tags/latest-apk
+
       - name: Publish latest-apk release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -71,10 +115,10 @@ jobs:
           NOTES="Debug build of PocketPlay OS from commit ${GITHUB_SHA}. Enable 'Install unknown apps' on your phone to sideload."
           if gh release view latest-apk >/dev/null 2>&1; then
             gh release upload latest-apk dist-apk/PocketPlay-OS-debug.apk --clobber
-            gh release edit latest-apk --notes "$NOTES" --target "${GITHUB_SHA}"
+            gh release edit latest-apk --notes "$NOTES"
           else
             gh release create latest-apk dist-apk/PocketPlay-OS-debug.apk \
               --title "PocketPlay OS — latest APK" \
               --notes "$NOTES" \
-              --target "${GITHUB_SHA}"
+              --verify-tag
           fi

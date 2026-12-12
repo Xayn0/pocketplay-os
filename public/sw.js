@@ -1,4 +1,7 @@
-const CACHE_NAME = 'pocketplay-os-v1';
+// Other apps share this origin (e.g. evobot-studio on xayn0.github.io), so only
+// caches carrying this prefix are ever cleaned up.
+const CACHE_PREFIX = 'pocketplay-os-';
+const CACHE_NAME = `${CACHE_PREFIX}v1`;
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -15,7 +18,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+            .map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );

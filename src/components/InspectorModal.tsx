@@ -23,6 +23,11 @@ import {
 } from '../runtime';
 import { formatBytes } from './HomeScreen';
 
+function isNativeApp(): boolean {
+  const { Capacitor } = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };
+  return Capacitor?.isNativePlatform?.() === true;
+}
+
 export interface InspectorModalProps {
   app: ToyApp;
   onClose: () => void;
@@ -59,7 +64,35 @@ export function InspectorModal({ app, onClose, onNotify }: InspectorModalProps) 
     onNotify(label);
   };
 
+  /** The Android WebView silently drops `<a download>`, so the APK shares or copies instead. */
+  const exportOnNative = async (filename: string, content: string, mime: string) => {
+    try {
+      const file = new File([content], filename, { type: mime });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename });
+        onNotify(`Shared ${filename}`);
+        return;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        onNotify('Share cancelled');
+        return;
+      }
+      // Fall through to the clipboard when the share sheet fails.
+    }
+    try {
+      await navigator.clipboard.writeText(content);
+      onNotify(`File downloads aren't available in the app, so ${filename} was copied to the clipboard instead.`);
+    } catch {
+      onNotify(`Couldn't export ${filename} here. Open PocketPlay OS in a browser to download it.`);
+    }
+  };
+
   const triggerDownload = (filename: string, content: string, mime: string) => {
+    if (isNativeApp()) {
+      void exportOnNative(filename, content, mime);
+      return;
+    }
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -68,8 +101,9 @@ export function InspectorModal({ app, onClose, onNotify }: InspectorModalProps) 
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
-    onNotify(`Downloaded ${filename}`);
+    // Revoking synchronously can cancel the download before the browser reads the blob.
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    onNotify(`Download started: ${filename}`);
   };
 
   return (

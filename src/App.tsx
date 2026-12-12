@@ -20,6 +20,7 @@ import {
   deleteApp,
   encodeRemixUrl,
   importOsAppJson,
+  isAppVaultPersisted,
   loadApps,
   loadPreferences,
   loadProviderConfig,
@@ -79,6 +80,8 @@ const EXPLICIT_ARCHETYPE_PATTERNS: Array<{ archetype: ToyArchetype; re: RegExp }
   { archetype: 'arcade', re: /\b(?:snake game|brick breaker|breakout|space shooter|invaders)\b/i },
   { archetype: 'physics', re: /\b(?:orbit sandbox|solar system|ragdoll|pendulum lab)\b/i },
 ];
+
+const STORAGE_FULL_NOTE = 'Device storage is full, so this change will be lost on restart. Delete or export toys to free space.';
 
 function getActiveVersion(app: ToyApp): ToyVersion | undefined {
   return app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1];
@@ -155,6 +158,14 @@ export function App() {
     setOsToast(message);
   }, []);
 
+  /** Notifies after a vault write, warning when it only fit in memory. */
+  const notifySaved = useCallback(
+    (message: string) => {
+      notify(isAppVaultPersisted() ? message : `${message} ${STORAGE_FULL_NOTE}`);
+    },
+    [notify],
+  );
+
   useEffect(() => {
     if (!osToast) return;
     const timer = window.setTimeout(() => setOsToast(null), 2800);
@@ -196,9 +207,9 @@ export function App() {
       setCreatorOpen(false);
       setRunningAppId(newApp.id);
       setRunnerEvolveOpen(false);
-      notify(`Created ${newApp.customization.title}!`);
+      notifySaved(`Created ${newApp.customization.title}!`);
     },
-    [notify],
+    [notifySaved],
   );
 
   const handleCustomizeSave = useCallback(
@@ -255,9 +266,9 @@ export function App() {
       const list = saveApp(updated);
       setApps(list);
       setCustomizeAppId(null);
-      notify(`Saved ${updated.customization.title} v${nextVersion}`);
+      notifySaved(`Saved ${updated.customization.title} v${nextVersion}`);
     },
-    [notify],
+    [notify, notifySaved],
   );
 
   const handleEvolveApp = useCallback(
@@ -265,6 +276,7 @@ export function App() {
       app: ToyApp,
       evolutionPrompt: string,
       onProgress: (ev: BuildProgressEvent) => void,
+      signal?: AbortSignal,
     ): Promise<{ ok: boolean; error?: string }> => {
       const prompt = evolutionPrompt.trim();
       if (!prompt) return { ok: false, error: 'Enter an evolution request first.' };
@@ -340,35 +352,62 @@ export function App() {
             const list = saveApp(updated);
             setApps(list);
             onProgress({ stage: 'complete', label: `${updated.customization.title} v${nextVersion} ready`, progress: 1 });
-            notify(`Evolved ${updated.customization.title} → v${nextVersion}`);
+            notifySaved(`Evolved ${updated.customization.title} → v${nextVersion}`);
             return { ok: true };
           }
         }
 
         // Standard synthesized evolution path (or starter switching archetype)
-        const evolved = await evolveToy(app, prompt, { provider, onProgress });
+        const evolved = await evolveToy(app, prompt, { provider, onProgress, signal });
+        if (signal?.aborted) return { ok: false, error: 'Evolution cancelled.' };
         const latest = getActiveVersion(evolved);
-        if (latest) {
-          const verified = verifyAndRepairToy(latest.html, {
-            title: evolved.customization.title,
-            prompt,
-          });
-          if (!verified.report.passed) {
-            return { ok: false, error: verified.report.errors.join(' · ') || 'Blocked by verifier.' };
-          }
-          latest.html = verified.html;
-          latest.sizeBytes = utf8ByteLength(verified.html);
-          latest.verificationScore = verified.report.score;
+        if (!latest) return { ok: false, error: 'Evolution produced no version.' };
+        const verified = verifyAndRepairToy(latest.html, {
+          title: evolved.customization.title,
+          prompt,
+        });
+        if (!verified.report.passed) {
+          return { ok: false, error: verified.report.errors.join(' · ') || 'Blocked by verifier.' };
         }
-        const list = saveApp(evolved);
+
+        // The toy may have been deleted, rolled back or customized while the model was
+        // working: build on the stored copy, never on the snapshot evolution started from.
+        const fresh = loadApps().find((a) => a.id === app.id);
+        if (!fresh) {
+          notify('Toy was deleted during evolution.');
+          return { ok: false, error: 'Toy no longer exists.' };
+        }
+        const nextVersion = Math.max(...fresh.versions.map((v) => v.version), 0) + 1;
+        const now = Math.max(Date.now(), fresh.updatedAt + 1);
+        const updated: ToyApp = {
+          ...fresh,
+          category: evolved.category,
+          capabilities: evolved.capabilities,
+          customization: evolved.customization,
+          updatedAt: now,
+          currentVersion: nextVersion,
+          versions: [
+            ...fresh.versions,
+            {
+              ...latest,
+              version: nextVersion,
+              timestamp: now,
+              html: verified.html,
+              sizeBytes: utf8ByteLength(verified.html),
+              verificationScore: verified.report.score,
+            },
+          ],
+        };
+        const list = saveApp(updated);
         setApps(list);
-        notify(`Evolved ${evolved.customization.title} → v${evolved.currentVersion}`);
+        notifySaved(`Evolved ${updated.customization.title} → v${nextVersion}`);
         return { ok: true };
       } catch (err) {
+        if (signal?.aborted) return { ok: false, error: 'Evolution cancelled.' };
         return { ok: false, error: err instanceof Error ? err.message : 'Evolution failed.' };
       }
     },
-    [notify, provider],
+    [notify, notifySaved, provider],
   );
 
   const handleRestoreVersion = useCallback(
@@ -377,9 +416,9 @@ export function App() {
       if (!updated) return;
       setApps(loadApps());
       setTimeMachineAppId(null);
-      notify(`Restored ${updated.customization.title} to v${versionNumber}`);
+      notifySaved(`Restored ${updated.customization.title} to v${versionNumber}`);
     },
-    [notify],
+    [notifySaved],
   );
 
   const handleDeleteApp = useCallback(
@@ -421,8 +460,8 @@ export function App() {
     setPreferences(prefs);
     setApps(merged);
     setSettingsOpen(false);
-    notify('Restored all 5 handcrafted starter toys!');
-  }, [notify]);
+    notifySaved('Restored all 5 handcrafted starter toys!');
+  }, [notifySaved]);
 
   const handleCopyRemixLink = useCallback(
     (app: ToyApp) => {
@@ -450,11 +489,11 @@ export function App() {
         const list = saveApp(imported);
         setApps(list);
         setRunningAppId(imported.id);
-        notify(`Imported ${imported.customization.title}!`);
+        notifySaved(`Imported ${imported.customization.title}!`);
       };
       reader.readAsText(file);
     },
-    [notify],
+    [notify, notifySaved],
   );
 
   const clearRemixHash = () => {
@@ -475,8 +514,8 @@ export function App() {
     setRunnerEvolveOpen(false);
     setPendingRemix(null);
     clearRemixHash();
-    notify(`Saved & launched ${pendingRemix.customization.title}!`);
-  }, [notify, pendingRemix]);
+    notifySaved(`Saved & launched ${pendingRemix.customization.title}!`);
+  }, [notifySaved, pendingRemix]);
 
   const handleDismissRemix = useCallback(() => {
     setPendingRemix(null);
@@ -533,7 +572,7 @@ export function App() {
           onOpenInspector={() => setInspectorAppId(runningApp.id)}
           onOpenReport={() => setReportAppId(runningApp.id)}
           onCopyRemixLink={() => handleCopyRemixLink(runningApp)}
-          onEvolve={(prompt, onProgress) => handleEvolveApp(runningApp, prompt, onProgress)}
+          onEvolve={(prompt, onProgress, signal) => handleEvolveApp(runningApp, prompt, onProgress, signal)}
         />
       )}
 

@@ -7,6 +7,10 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  android: {
+    // Never expose the WebView (and the App Vault in its storage) to chrome://inspect.
+    webContentsDebuggingEnabled: false,
+  },
 };
 
 export default config;

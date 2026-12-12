@@ -102,6 +102,23 @@ test('FlapSling launches in an opaque sandbox with a live canvas', async ({ page
   await page.screenshot({ path: `${SCREENSHOT_DIR}/flapsling-${testInfo.project.name}.png` });
 });
 
+test('a toy that navigates its frame is reloaded from its clean srcdoc', async ({ page }) => {
+  await openHome(page);
+  await page.getByTestId('toy-icon-flapsling').click();
+  const toy = page.frameLocator('[data-testid="toy-runner-iframe"]');
+  await expect(toy.locator('canvas').first()).toBeVisible();
+
+  // A normal srcdoc load must never trip the guard.
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await toy.locator('body').evaluate(() => {
+    window.location.href = 'about:blank';
+  });
+  await expect(page.getByRole('alert')).toContainText('Blocked unexpected navigation inside toy sandbox.');
+  await expect(toy.locator('canvas').first()).toBeVisible();
+});
+
 test('create a toy, evolve it, and roll back through the Time Machine', async ({ page }) => {
   await openHome(page);
   await createToy(page, CREATE_PROMPT);
