@@ -10,7 +10,7 @@ import {
   type ToyCustomization,
   type ToyVersion,
 } from '../types/os';
-import { buildPocketPlaySdkScript, injectHeadMarkup, SANDBOX_CSP, VIEWPORT_META } from './bridge';
+import { buildPocketPlaySdkScript, prependSandboxHead } from './bridge';
 import { utf8ByteLength } from './storage';
 import { verifyAndRepairToy } from './verifier';
 
@@ -23,8 +23,11 @@ import { verifyAndRepairToy } from './verifier';
 const REMIX_PARAM = 'remix';
 const REMIX_VERSION = 1;
 const OS_APP_FORMAT = 'pocketplay-os-app';
-const MAX_COMPRESSED_LENGTH = 2_000_000;
-const MAX_HTML_LENGTH = 1_500_000;
+// The largest built-in starter is ~62 KB, so these leave generous headroom.
+const MAX_COMPRESSED_LENGTH = 500_000;
+const MAX_HTML_LENGTH = 400_000;
+/** Public share host used when the app runs from localhost or inside the native APK WebView. */
+const PUBLIC_SHARE_BASE_URL = 'https://xayn0.github.io/pocketplay-os/';
 const MAX_VERSIONS = 50;
 
 const CATEGORIES: ToyCategory[] = ['game', 'physics', 'music', 'art', 'utility', 'ai-sim'];
@@ -255,9 +258,18 @@ export function encodeRemixHash(app: ToyApp): string {
   return `#${REMIX_PARAM}=${compressToEncodedURIComponent(JSON.stringify(payload))}`;
 }
 
+/** The current page URL, unless it is a local or native origin nobody else can open. */
+function defaultShareBaseUrl(): string {
+  if (typeof location === 'undefined') return PUBLIC_SHARE_BASE_URL;
+  const { hostname, protocol } = location;
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || protocol === 'capacitor:') {
+    return PUBLIC_SHARE_BASE_URL;
+  }
+  return `${location.origin}${location.pathname}`;
+}
+
 export function encodeRemixUrl(app: ToyApp, baseUrl?: string): string {
-  const fallback = typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : '';
-  const base = (baseUrl ?? fallback).split('#')[0];
+  const base = (baseUrl ?? defaultShareBaseUrl()).split('#')[0];
   return `${base}${encodeRemixHash(app)}`;
 }
 
@@ -340,9 +352,5 @@ export function exportStandaloneHtml(app: ToyApp): string {
   const version = currentVersionOf(app);
   const source = version?.html ?? '<!doctype html><html><head></head><body></body></html>';
   const { html } = verifyAndRepairToy(source, { title: app.customization.title });
-  const markup =
-    `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">` +
-    VIEWPORT_META +
-    `<script>${buildPocketPlaySdkScript(app, { standalone: true })}</script>`;
-  return injectHeadMarkup(html, markup);
+  return prependSandboxHead(html, buildPocketPlaySdkScript(app, { standalone: true }));
 }

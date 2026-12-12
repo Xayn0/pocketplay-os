@@ -224,8 +224,10 @@ If rejected: Google tells you to keep testing — usually another 14 days. Read 
 
 | Mechanism | Code | What it prevents |
 |---|---|---|
-| Opaque origin | Mini-apps run in `<iframe sandbox="allow-scripts allow-downloads">` **without `allow-same-origin`** (file header comment) | Mini-app cannot read host DOM, host `localStorage`, cookies, or other apps' data |
-| Content Security Policy | `SANDBOX_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none';"` injected first in `<head>` by `buildSandboxedSrcDoc` | `default-src 'none'` + no remote `script-src` host = **no remote code can be loaded at runtime**. `connect-src 'none'` = no `fetch`/XHR/WebSocket/beacon exfiltration. Only `data:`/`blob:` media |
+| Opaque origin | Mini-apps run in `<iframe sandbox="allow-scripts allow-forms allow-pointer-lock">` **without `allow-same-origin` or `allow-downloads`** (`ToyRunner.tsx`) | Mini-app cannot read host DOM, host `localStorage`, cookies, or other apps' data, and cannot trigger silent file downloads |
+| Content Security Policy | `SANDBOX_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';"` prepended at byte 0 of the document by `prependSandboxHead` (used by `buildSandboxedSrcDoc` and `exportStandaloneHtml`), so no `<head>` hidden in a comment or attribute can run app code before it | `default-src 'none'` + no remote `script-src` host = **no remote code can be loaded at runtime**. `connect-src 'none'` = no `fetch`/XHR/WebSocket/beacon exfiltration. `form-action 'none'` = no form POSTs out; `base-uri 'none'` = no `<base>` hijacking. Only `data:`/`blob:` media |
+| Navigation containment | `ToyRunner` counts iframe `load` events; a `srcdoc` loads once, so a second load (e.g. `location.href = 'https://…'`) remounts the clean `srcdoc`, and repeated attempts halt the toy | A mini-app cannot replace itself with a remote page |
+| Per-app storage quota | `setAppStorageValue` caps each app at 256 KB of JSON / 200 keys; the bridge replies `{ ok: false }` beyond that | One toy cannot fill the origin's ~5 MB `localStorage` and break saving for everything else |
 | Authenticated bridge | `createHostBridgeHandler` drops any message where `event.source !== getTargetWindow()`, `data.channel !== BRIDGE_CHANNEL`, or `data.appId !== appId` | A mini-app can't impersonate another, and arbitrary windows can't drive the bridge |
 | Capability enforcement on host side | `capabilities.haptics` / `capabilities.storage` checked in the handler; `runStorageRpc` rejects anything not `storage.*` | No privileged native API exposure; the iframe can't grant itself abilities |
 | Bounded inputs | `MAX_KEY_LENGTH = 200`, `MAX_VALUE_JSON_LENGTH = 1_000_000`, `MAX_TEXT_LENGTH = 280` (toasts), errors sliced to 2000 chars | Storage abuse / UI spoofing via giant toasts |
@@ -237,7 +239,7 @@ If rejected: Google tells you to keep testing — usually another 14 days. Read 
 
 | Gate | Rule list / regex | Result |
 |---|---|---|
-| External code/styles | `NETWORK_RULES`: `<script src="//…">`, `<link href="//…">` | **Error** (toy blocked) **and stripped** from returned HTML |
+| External code/styles | `NETWORK_TAG_RULES` (linear start-tag scan, no ReDoS): `<script src="//…">`, `<link href="//…">` | **Error** (toy blocked) **and stripped** from returned HTML |
 | Network exfiltration | `fetch('http…')`, `XMLHttpRequest`, `new WebSocket` / `new EventSource`, `navigator.sendBeacon`, external `<form action>`, `<meta http-equiv=refresh>` | **Error** |
 | Ad networks | `doubleclick`, `googlesyndication`, `googleadservices`, `adsbygoogle`, `amazon-adsystem`, `taboola`, `outbrain` | **Error** — enforces the "ad-free" promise and avoids undeclared ad SDK behavior |
 | Code injection / sandbox escape | `SANDBOX_RULES`: `eval(`, `new Function(`, `document.cookie`, `window.top` / `top.location`, `parent.document`, `window.opener` | **Error** |
