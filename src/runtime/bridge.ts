@@ -4,7 +4,7 @@ import { getAppStorageData, removeAppStorageValue, setAppStorageValue } from './
 /**
  * Sandbox bridge between the host OS and mini-apps.
  *
- * Mini-apps run in `<iframe sandbox="allow-scripts allow-downloads">` WITHOUT
+ * Mini-apps run in `<iframe sandbox="allow-scripts allow-forms allow-pointer-lock">` WITHOUT
  * `allow-same-origin`, so they have an opaque origin: `postMessage` must target
  * `'*'`, and the host authenticates messages by checking `event.source`
  * against the iframe's `contentWindow` plus the `appId` carried by every message.
@@ -14,7 +14,7 @@ export const BRIDGE_CHANNEL = 'pocketplay-bridge';
 export const BRIDGE_REPLY_CHANNEL = 'pocketplay-bridge-reply';
 
 export const SANDBOX_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none';";
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';";
 
 export const VIEWPORT_META =
   '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">';
@@ -22,6 +22,7 @@ export const VIEWPORT_META =
 const MAX_KEY_LENGTH = 200;
 const MAX_VALUE_JSON_LENGTH = 1_000_000;
 const MAX_TEXT_LENGTH = 280;
+const STORAGE_LIMIT_ERROR = 'App storage limit reached (256 KB / 200 keys)';
 
 export type HapticStyle = 'light' | 'medium' | 'heavy';
 
@@ -175,22 +176,24 @@ export function buildPocketPlaySdkScript(app: ToyApp, options: PocketPlaySdkOpti
   return SDK_TEMPLATE.replace('__PP_CONFIG__', () => toInlineJson(config));
 }
 
-/** Inserts markup at the very start of `<head>`, creating the document shell when missing. */
-export function injectHeadMarkup(html: string, markup: string): string {
-  const headOpen = /<head\b[^>]*>/i.exec(html);
-  if (headOpen) {
-    const at = headOpen.index + headOpen[0].length;
-    return html.slice(0, at) + markup + html.slice(at);
-  }
-  const htmlOpen = /<html\b[^>]*>/i.exec(html);
-  if (htmlOpen) {
-    const at = htmlOpen.index + htmlOpen[0].length;
-    return `${html.slice(0, at)}<head>${markup}</head>${html.slice(at)}`;
-  }
-  const content = html.replace(/^\s*<!doctype[^>]*>/i, '');
-  return `<!doctype html><html lang="en"><head>${markup}</head>${
-    /<body\b/i.test(content) ? content : `<body>${content}</body>`
-  }</html>`;
+const LEADING_DOCTYPE_RE = /^\s*<!doctype[^>]{0,256}>\s*/i;
+
+/**
+ * Puts the CSP `<meta>`, viewport and SDK at byte 0, ahead of the untrusted HTML.
+ * The app's markup is never searched for `<head>`: one hidden in a comment or an
+ * attribute would otherwise let app scripts run before the CSP. The parser opens
+ * `<html><head>` implicitly for the leading `<meta>`; the app's own `<html>` and
+ * `<head>` tags later merge into those.
+ */
+export function prependSandboxHead(sourceHtml: string, sdkScript: string): string {
+  return (
+    '<!doctype html>\n' +
+    '<meta charset="utf-8">\n' +
+    `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">\n` +
+    `${VIEWPORT_META}\n` +
+    `<script>${sdkScript}</script>\n` +
+    sourceHtml.replace(LEADING_DOCTYPE_RE, '')
+  );
 }
 
 function pickVersion(app: ToyApp, version?: ToyVersion): ToyVersion | undefined {
@@ -207,18 +210,15 @@ function pickVersion(app: ToyApp, version?: ToyVersion): ToyVersion | undefined 
  */
 export function buildSandboxedSrcDoc(app: ToyApp, version?: ToyVersion): string {
   const html = pickVersion(app, version)?.html ?? '<!doctype html><html><head></head><body></body></html>';
-  const markup =
-    `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">` +
-    VIEWPORT_META +
-    `<script>${buildPocketPlaySdkScript(app)}</script>`;
-  return injectHeadMarkup(html, markup);
+  return prependSandboxHead(html, buildPocketPlaySdkScript(app));
 }
 
 /* --------------------------------- Host side --------------------------------- */
 
 export interface BridgeStorageAdapter {
   get: (key: string) => unknown;
-  set: (key: string, value: unknown) => void;
+  /** Returning `false` rejects the write (e.g. the per-app quota is full). */
+  set: (key: string, value: unknown) => void | boolean;
   remove: (key: string) => void;
   keys: () => string[];
 }
@@ -335,7 +335,7 @@ export function createHostBridgeHandler(options: HostBridgeOptions): (event: Mes
         if (json === undefined || json.length > MAX_VALUE_JSON_LENGTH) {
           throw new Error('Storage value is too large or not serializable');
         }
-        adapter.set(key, payload.value);
+        if (adapter.set(key, payload.value) === false) throw new Error(STORAGE_LIMIT_ERROR);
         return null;
       }
       case 'storage.remove':

@@ -104,8 +104,9 @@
     <h2>3. Sandboxed Mini-Apps</h2>
     <p>Toys you create or open run inside a strict opaque-origin sandbox:</p>
     <ul>
-      <li><code>sandbox="allow-scripts allow-forms allow-pointer-lock allow-downloads"</code>, without <code>allow-same-origin</code>, so a mini-app cannot read the host app's storage or cookies.</li>
-      <li>A strict Content Security Policy with <code>connect-src 'none'</code>, so a mini-app cannot make network requests or send data anywhere.</li>
+      <li><code>sandbox="allow-scripts allow-forms allow-pointer-lock"</code>, without <code>allow-same-origin</code> or <code>allow-downloads</code>, so a mini-app cannot read the host app's storage or cookies, or save files to your device.</li>
+      <li>A strict Content Security Policy, placed before any of the mini-app's own code, with <code>connect-src 'none'</code>, <code>form-action 'none'</code> and <code>base-uri 'none'</code>, so a mini-app cannot make network requests, submit forms, or send data anywhere.</li>
+      <li>If a mini-app tries to navigate away from its sandbox, PocketPlay OS reloads it from its original code and, after repeated attempts, stops it.</li>
     </ul>
     <p>Each mini-app can only read and write its own isolated storage through the PocketPlay bridge.</p>
   </section>

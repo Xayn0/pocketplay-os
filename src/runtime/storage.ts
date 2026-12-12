@@ -14,6 +14,16 @@ export const STORAGE_KEYS = {
 
 export const appDataKey = (appId: string): string => `${STORAGE_KEYS.appDataPrefix}${appId}`;
 
+/** Per-app data vault caps, measured on the serialized JSON. */
+export const MAX_APP_DATA_BYTES = 256 * 1024;
+export const MAX_APP_DATA_KEYS = 200;
+/** Versions kept per app: v1 baseline + the active version + the newest ones. */
+export const MAX_APP_VERSIONS = 20;
+
+/**
+ * Values that could not be written to `localStorage`. They are always newer than
+ * whatever `localStorage` still holds for the same key, so reads check them first.
+ */
 const memory = new Map<string, string>();
 
 function getLocalStorage(): Storage | null {
@@ -25,30 +35,32 @@ function getLocalStorage(): Storage | null {
 }
 
 function readRaw(key: string): string | null {
+  if (memory.has(key)) return memory.get(key)!;
   const ls = getLocalStorage();
   if (ls) {
     try {
-      const value = ls.getItem(key);
-      if (value !== null) return value;
+      return ls.getItem(key);
     } catch {
-      /* fall through to memory */
+      /* blocked */
     }
   }
-  return memory.get(key) ?? null;
+  return null;
 }
 
-function writeRaw(key: string, value: string): void {
+/** Returns `false` when the value could only be kept in memory (it will not survive a reload). */
+function writeRaw(key: string, value: string): boolean {
   const ls = getLocalStorage();
   if (ls) {
     try {
       ls.setItem(key, value);
       memory.delete(key);
-      return;
+      return true;
     } catch {
       /* blocked or over quota: keep in memory instead */
     }
   }
   memory.set(key, value);
+  return false;
 }
 
 function removeRaw(key: string): void {
@@ -131,16 +143,39 @@ export function loadApps(): ToyApp[] {
   return parsed.filter(looksLikeToyApp);
 }
 
-export function saveApps(apps: ToyApp[]): void {
-  writeRaw(STORAGE_KEYS.apps, JSON.stringify(apps));
+/** Returns `false` when the vault only fits in memory (device storage full or blocked). */
+export function saveApps(apps: ToyApp[]): boolean {
+  return writeRaw(STORAGE_KEYS.apps, JSON.stringify(apps));
 }
 
-/** Upserts an app (replaces in place when the id exists, otherwise appends). */
+/** True when the app list is persisted to device storage rather than held in memory only. */
+export function isAppVaultPersisted(): boolean {
+  return !memory.has(STORAGE_KEYS.apps);
+}
+
+/**
+ * Keeps at most `MAX_APP_VERSIONS` versions: the v1 baseline, the active version,
+ * and the newest of the rest, so rapid evolving cannot exhaust the origin quota.
+ */
+export function capAppVersions(app: ToyApp): ToyApp {
+  if (app.versions.length <= MAX_APP_VERSIONS) return app;
+  const numbers = [...new Set(app.versions.map((v) => v.version))].sort((a, b) => a - b);
+  const keep = new Set<number>([numbers[0]]);
+  if (numbers.includes(app.currentVersion)) keep.add(app.currentVersion);
+  for (let i = numbers.length - 1; i >= 0 && keep.size < MAX_APP_VERSIONS; i -= 1) keep.add(numbers[i]);
+  return { ...app, versions: app.versions.filter((v) => keep.has(v.version)) };
+}
+
+/**
+ * Upserts an app (replaces in place when the id exists, otherwise appends). Check
+ * `isAppVaultPersisted()` afterwards to tell whether it reached device storage.
+ */
 export function saveApp(app: ToyApp): ToyApp[] {
+  const capped = capAppVersions(app);
   const apps = loadApps();
-  const index = apps.findIndex((candidate) => candidate.id === app.id);
-  if (index >= 0) apps[index] = app;
-  else apps.push(app);
+  const index = apps.findIndex((candidate) => candidate.id === capped.id);
+  if (index >= 0) apps[index] = capped;
+  else apps.push(capped);
   saveApps(apps);
   return apps;
 }
@@ -181,10 +216,19 @@ export function getAppStorageData(appId: string): Record<string, unknown> {
   return data;
 }
 
-export function setAppStorageValue(appId: string, key: string, value: unknown): void {
+/**
+ * Returns `false` (and writes nothing) when the write would push the app past
+ * `MAX_APP_DATA_KEYS` keys or `MAX_APP_DATA_BYTES` of JSON. A write that only fits
+ * in memory (device storage full) is still accepted for this session.
+ */
+export function setAppStorageValue(appId: string, key: string, value: unknown): boolean {
   const data = getAppStorageData(appId);
   data[key] = value;
-  writeRaw(appDataKey(appId), JSON.stringify(data));
+  if (Object.keys(data).length > MAX_APP_DATA_KEYS) return false;
+  const json = JSON.stringify(data);
+  if (utf8ByteLength(json) > MAX_APP_DATA_BYTES) return false;
+  writeRaw(appDataKey(appId), json);
+  return true;
 }
 
 export function removeAppStorageValue(appId: string, key: string): void {

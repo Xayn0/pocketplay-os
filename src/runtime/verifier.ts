@@ -41,21 +41,128 @@ interface PatternRule {
   message: string;
 }
 
+/* ------------------------------ Linear tag scan ------------------------------ */
+
+/**
+ * Regexes like `<script\b[^>]*\bsrc` restart at every `<script` and rescan the
+ * rest of the tag, which is quadratic on input such as `'<script'.repeat(n)`.
+ * Tag-level checks use this scanner instead: like a browser, a tag runs from
+ * `<name` to the next `>` and scanning resumes after it, so tags never overlap
+ * and the whole pass is linear. Skipped text always sits inside a tag the browser
+ * also sees (its tag can only end at that `>` or later), so no real tag is hidden.
+ */
+interface StartTag {
+  name: string;
+  attrs: string;
+  start: number;
+  end: number;
+}
+
+function collectStartTags(html: string): StartTag[] {
+  const tags: StartTag[] = [];
+  const open = /<([a-z][a-z0-9-]{0,63})(?=[\s/>])/gi;
+  let match: RegExpExecArray | null;
+  while ((match = open.exec(html)) !== null) {
+    const gt = html.indexOf('>', open.lastIndex);
+    if (gt === -1) break;
+    tags.push({ name: match[1].toLowerCase(), attrs: html.slice(open.lastIndex, gt), start: match.index, end: gt + 1 });
+    open.lastIndex = gt + 1;
+  }
+  return tags;
+}
+
+const EXTERNAL_SRC_RE = /\bsrc\s*=\s*["']?\s*(?:https?:)?\/\//i;
+const EXTERNAL_HREF_RE = /\bhref\s*=\s*["']?\s*(?:https?:)?\/\//i;
+const EXTERNAL_MEDIA_TAGS = new Set(['img', 'audio', 'video', 'source', 'iframe', 'embed', 'object']);
+
+interface TagRule {
+  test: (tag: StartTag) => boolean;
+  message: string;
+}
+
+const isExternalScript = (tag: StartTag): boolean => tag.name === 'script' && EXTERNAL_SRC_RE.test(tag.attrs);
+const isExternalLink = (tag: StartTag): boolean => tag.name === 'link' && EXTERNAL_HREF_RE.test(tag.attrs);
+
+/** Blocked outright: tags that load or send data off-device. */
+const NETWORK_TAG_RULES: TagRule[] = [
+  { test: isExternalScript, message: 'External <script src> is not allowed (stripped)' },
+  { test: isExternalLink, message: 'External <link href> is not allowed (stripped)' },
+  {
+    test: (tag) => tag.name === 'form' && /\baction\s*=\s*["']?\s*(?:https?:)?\/\//i.test(tag.attrs),
+    message: 'Forms posting to external servers are blocked',
+  },
+  {
+    test: (tag) => tag.name === 'meta' && /http-equiv\s*=\s*["']?refresh/i.test(tag.attrs),
+    message: 'Meta refresh redirects are blocked',
+  },
+];
+
 /** Blocked outright: network exfiltration and ad/tracking networks. */
 const NETWORK_RULES: PatternRule[] = [
-  { re: /<script\b[^>]*\bsrc\s*=\s*["']?\s*(?:https?:)?\/\//i, message: 'External <script src> is not allowed (stripped)' },
-  { re: /<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\//i, message: 'External <link href> is not allowed (stripped)' },
   { re: /\bfetch\s*\(\s*[`'"]\s*(?:https?:)?\/\//i, message: 'Network call fetch(http…) is blocked' },
   { re: /\bXMLHttpRequest\b/, message: 'XMLHttpRequest network access is blocked' },
   { re: /\bnew\s+(?:WebSocket|EventSource)\s*\(/, message: 'WebSocket/EventSource network access is blocked' },
   { re: /\bnavigator\s*\.\s*sendBeacon\b/, message: 'navigator.sendBeacon exfiltration is blocked' },
-  { re: /<form\b[^>]*\baction\s*=\s*["']?\s*(?:https?:)?\/\//i, message: 'Forms posting to external servers are blocked' },
-  { re: /<meta\b[^>]*http-equiv\s*=\s*["']?refresh/i, message: 'Meta refresh redirects are blocked' },
   {
     re: /doubleclick|googlesyndication|googleadservices|adsbygoogle|amazon-adsystem|taboola|outbrain/i,
     message: 'Ad network reference detected',
   },
 ];
+
+/** Removes external `<script src>` (with an adjacent `</script>`) and `<link href>` tags. */
+function stripExternalTags(html: string, tags: StartTag[]): string {
+  const closeScript = /\s*<\/script\s*>/iy;
+  let out = '';
+  let cursor = 0;
+  for (const tag of tags) {
+    if (tag.start < cursor || !(isExternalScript(tag) || isExternalLink(tag))) continue;
+    let end = tag.end;
+    if (tag.name === 'script') {
+      closeScript.lastIndex = end;
+      if (closeScript.exec(html)) end = closeScript.lastIndex;
+    }
+    out += html.slice(cursor, tag.start);
+    cursor = end;
+  }
+  return cursor === 0 ? html : out + html.slice(cursor);
+}
+
+/* ------------------------- Lazy open…close patterns ------------------------- */
+
+const SCRIPT_CLOSE_RE = /<\/script\s*>/gi;
+
+/** End offset of the last `closeRe` match (a global regex), or 0 when there is none. */
+function endOfLastMatch(html: string, closeRe: RegExp): number {
+  closeRe.lastIndex = 0;
+  let end = 0;
+  let match: RegExpExecArray | null;
+  while ((match = closeRe.exec(html)) !== null) end = match.index + match[0].length;
+  return end;
+}
+
+/**
+ * Applies `transform` only to the text up to the last closing tag. A lazy
+ * `open[\s\S]*?close` pattern can never match past it, and leaving out the tail
+ * stops every unclosed opener there from rescanning to the end (quadratic time).
+ */
+function beforeLastClose(html: string, closeRe: RegExp, transform: (head: string) => string): string {
+  const end = endOfLastMatch(html, closeRe);
+  return end === 0 ? html : transform(html.slice(0, end)) + html.slice(end);
+}
+
+function stripStorageShim(html: string): string {
+  const end = endOfLastMatch(html, SCRIPT_CLOSE_RE);
+  if (end === 0) return html;
+  // STORAGE_SHIM_RE also eats the whitespace after `</script>`, so include it.
+  const trailing = /\s*/y;
+  trailing.lastIndex = end;
+  trailing.exec(html);
+  return html.slice(0, trailing.lastIndex).replace(STORAGE_SHIM_RE, '') + html.slice(trailing.lastIndex);
+}
+
+function hasViewportMeta(html: string): boolean {
+  return collectStartTags(html).some((tag) => tag.name === 'meta' && /name\s*=\s*["']?viewport/i.test(tag.attrs));
+}
 
 /** Blocked outright: sandbox-escape / code-injection primitives. */
 const SANDBOX_RULES: PatternRule[] = [
@@ -79,16 +186,18 @@ function isPlainJsType(attrs: string): boolean {
 /** Rewrites simple `localStorage`/`sessionStorage` usages inside inline script bodies to in-memory shims. */
 function rewriteStorageUsage(html: string): { html: string; changed: boolean } {
   let changed = false;
-  const next = html.replace(
-    /(<script\b)([^>]*)(>)([\s\S]*?)(<\/script\s*>)/gi,
-    (match, open: string, attrs: string, close: string, code: string, end: string) => {
-      if (/\bsrc\s*=/i.test(attrs) || !isPlainJsType(attrs) || !LOCAL_STORAGE_RE.test(code)) return match;
-      const rewritten = code
-        .replace(/\b(?:window|globalThis|self)\s*\.\s*(localStorage|sessionStorage)\b/g, '__pp_$1')
-        .replace(/(?<![\w$.'"`])(localStorage|sessionStorage)\b(?=\s*[.[])/g, '__pp_$1');
-      if (rewritten !== code) changed = true;
-      return `${open}${attrs}${close}${rewritten}${end}`;
-    },
+  const next = beforeLastClose(html, SCRIPT_CLOSE_RE, (head) =>
+    head.replace(
+      /(<script(?=[\s/>]))([^<>]{0,2048})(>)([\s\S]*?)(<\/script\s*>)/gi,
+      (match, open: string, attrs: string, close: string, code: string, end: string) => {
+        if (/\bsrc\s*=/i.test(attrs) || !isPlainJsType(attrs) || !LOCAL_STORAGE_RE.test(code)) return match;
+        const rewritten = code
+          .replace(/\b(?:window|globalThis|self)\s*\.\s*(localStorage|sessionStorage)\b/g, '__pp_$1')
+          .replace(/(?<![\w$.'"`])(localStorage|sessionStorage)\b(?=\s*[.[])/g, '__pp_$1');
+        if (rewritten !== code) changed = true;
+        return `${open}${attrs}${close}${rewritten}${end}`;
+      },
+    ),
   );
   return { html: next, changed };
 }
@@ -100,24 +209,26 @@ function hasDoctype(html: string): boolean {
 /** Makes sure the document has doctype, html, head and body. Pushes a note for each repair. */
 function repairShell(input: string, notes: string[]): string {
   const hadDoctype = hasDoctype(input);
-  let html = input.replace(/<!doctype[^>]*>/gi, '').trim();
+  let html = input.replace(/<!doctype[^>]{0,256}>/gi, '').trim();
   const hasHtml = /<html\b/i.test(html);
   const hasHead = /<head\b/i.test(html);
   const hasBody = /<body\b/i.test(html);
 
   if (!hasBody) {
-    const headInner = /<head\b[^>]*>([\s\S]*?)<\/head\s*>/i.exec(html)?.[1] ?? '';
-    const rest = html
-      .replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/i, '')
-      .replace(/<\/?html\b[^>]*>/gi, '')
-      .trim();
+    const headEnd = endOfLastMatch(html, /<\/head\s*>/gi);
+    const headBlock = /<head\b[^<>]{0,2048}>([\s\S]*?)<\/head\s*>/i.exec(html.slice(0, headEnd));
+    const headInner = headBlock?.[1] ?? '';
+    const withoutHead = headBlock
+      ? html.slice(0, headBlock.index) + html.slice(headBlock.index + headBlock[0].length)
+      : html;
+    const rest = withoutHead.replace(/<\/?html\b[^<>]{0,2048}>/gi, '').trim();
     html = `<html lang="en">\n<head>${headInner}</head>\n<body>\n${rest}\n</body>\n</html>`;
     notes.push('Wrapped content in a complete HTML document (html/head/body)');
   } else if (!hasHtml) {
     html = `<html lang="en">\n${hasHead ? '' : '<head></head>\n'}${html}\n</html>`;
     notes.push('Added missing <html> root element');
   } else if (!hasHead) {
-    html = html.replace(/(<html\b[^>]*>)/i, (m) => `${m}\n<head></head>`);
+    html = html.replace(/(<html\b[^<>]{0,2048}>)/i, (m) => `${m}\n<head></head>`);
     notes.push('Added missing <head> element');
   }
 
@@ -126,23 +237,24 @@ function repairShell(input: string, notes: string[]): string {
 }
 
 function addToHead(html: string, markup: string): string {
-  return html.replace(/<head\b[^>]*>/i, (m) => `${m}\n${markup}`);
+  return html.replace(/<head\b[^<>]{0,2048}>/i, (m) => `${m}\n${markup}`);
 }
 
 function hasVisibleSurface(html: string): boolean {
-  const body = /<body\b[^>]*>([\s\S]*?)(?:<\/body\s*>|$)/i.exec(html)?.[1] ?? '';
-  const markup = body
-    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, (m) =>
+  const body = /<body\b[^<>]{0,2048}>([\s\S]*?)(?:<\/body\s*>|$)/i.exec(html)?.[1] ?? '';
+  let markup = beforeLastClose(body, SCRIPT_CLOSE_RE, (head) =>
+    head.replace(/<script\b[\s\S]*?<\/script\s*>/gi, (m) =>
       /document\.(?:body|createElement|write|getElementById)|innerHTML|getContext|appendChild|insertAdjacentHTML|\.append\(/.test(m)
         ? '<div></div>'
         : '',
-    )
-    .replace(/<style\b[\s\S]*?<\/style\s*>/gi, '')
-    .replace(/<!--[\s\S]*?-->/g, '');
+    ),
+  );
+  markup = beforeLastClose(markup, /<\/style\s*>/gi, (head) => head.replace(/<style\b[\s\S]*?<\/style\s*>/gi, ''));
+  markup = beforeLastClose(markup, /-->/g, (head) => head.replace(/<!--[\s\S]*?-->/g, ''));
   if (/<(?:canvas|svg|img|button|input|video|audio|select|textarea|main|section|article|div|p|h[1-6]|span|a|ul|ol|table)\b/i.test(markup)) {
     return true;
   }
-  return markup.replace(/<[^>]*>/g, '').trim().length > 0;
+  return markup.replace(/<[^<>]{0,2048}>/g, '').trim().length > 0;
 }
 
 export function verifyAndRepairToy(
@@ -170,19 +282,19 @@ export function verifyAndRepairToy(
   }
 
   /* --- Structural repair --- */
-  const shimWasPresent = new RegExp(STORAGE_SHIM_RE.source, 'i').test(html);
-  let working = html.replace(STORAGE_SHIM_RE, '');
+  let working = stripStorageShim(html);
+  const shimWasPresent = working !== html;
   const structuralNotes: string[] = [];
   working = repairShell(working, structuralNotes);
   const shellRepaired = structuralNotes.length > 0;
 
   let viewportRepaired = false;
-  if (!/<meta\b[^>]*name\s*=\s*["']?viewport/i.test(working)) {
+  if (!hasViewportMeta(working)) {
     working = addToHead(working, VIEWPORT_TAG);
     structuralNotes.push('Added mobile viewport meta tag');
     viewportRepaired = true;
   }
-  if (!/<meta\b[^>]*charset/i.test(working)) {
+  if (!collectStartTags(working).some((tag) => tag.name === 'meta' && /charset/i.test(tag.attrs))) {
     working = addToHead(working, '<meta charset="utf-8">');
     structuralNotes.push('Added UTF-8 charset meta tag');
   }
@@ -196,36 +308,38 @@ export function verifyAndRepairToy(
   });
   checks.push({
     name: 'Mobile Viewport',
-    passed: /<meta\b[^>]*name\s*=\s*["']?viewport/i.test(working),
+    passed: hasViewportMeta(working),
     detail: viewportRepaired ? 'Viewport meta was missing and has been added' : 'Viewport meta present',
   });
 
   /* --- Network / ads / external resources --- */
   const externalFound: string[] = [];
+  const startTags = collectStartTags(working);
+  for (const rule of NETWORK_TAG_RULES) {
+    if (startTags.some(rule.test)) externalFound.push(rule.message);
+  }
   for (const rule of NETWORK_RULES) {
     if (rule.re.test(working)) externalFound.push(rule.message);
   }
   // Strip external script/link tags so the returned HTML is safe even though the toy is rejected.
-  const stripped = working
-    .replace(/<script\b[^>]*\bsrc\s*=\s*["']?\s*(?:https?:)?\/\/[^>]*>\s*<\/script\s*>/gi, '')
-    .replace(/<script\b[^>]*\bsrc\s*=\s*["']?\s*(?:https?:)?\/\/[^>]*\/?>/gi, '')
-    .replace(/<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\/[^>]*>/gi, '');
+  const stripped = stripExternalTags(working, startTags);
   if (stripped !== working) {
     repairNotes.push('Stripped external <script src>/<link href> tags');
     working = stripped;
   }
   errors.push(...externalFound);
 
+  const remainingTags = stripped === working ? startTags : collectStartTags(working);
   if (/\bfetch\s*\(/.test(working) && !externalFound.some((m) => m.startsWith('Network call'))) {
     warnings.push('fetch() is used; all network access is blocked by the sandbox CSP');
   }
-  if (/<(?:img|audio|video|source|iframe|embed|object)\b[^>]*\bsrc\s*=\s*["']?\s*(?:https?:)?\/\//i.test(working)) {
+  if (remainingTags.some((tag) => EXTERNAL_MEDIA_TAGS.has(tag.name) && EXTERNAL_SRC_RE.test(tag.attrs))) {
     warnings.push('External media/frame sources will be blocked by the sandbox CSP; embed assets as data: URIs');
   }
   if (/@import\s+(?:url\()?\s*["']?\s*(?:https?:)?\/\//i.test(working) || /url\(\s*["']?\s*(?:https?:)?\/\//i.test(working)) {
     warnings.push('External CSS resources (@import/url) will be blocked by the sandbox CSP');
   }
-  if (/<script\b[^>]*\bsrc\s*=/i.test(working)) {
+  if (remainingTags.some((tag) => tag.name === 'script' && /\bsrc\s*=/i.test(tag.attrs))) {
     warnings.push('Script with a src attribute will not load inside the sandbox; inline the code instead');
   }
   checks.push({
@@ -270,10 +384,11 @@ export function verifyAndRepairToy(
   /* --- JavaScript syntax --- */
   let jsSyntaxValid = true;
   const syntaxErrors: string[] = [];
-  const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+  const scriptRe = /<script(?=[\s/>])([^<>]{0,2048})>([\s\S]*?)<\/script\s*>/gi;
   let scriptIndex = 0;
   let match: RegExpExecArray | null;
-  const scanTarget = working.replace(STORAGE_SHIM_RE, '');
+  const withoutShim = stripStorageShim(working);
+  const scanTarget = withoutShim.slice(0, endOfLastMatch(withoutShim, SCRIPT_CLOSE_RE));
   while ((match = scriptRe.exec(scanTarget)) !== null) {
     const attrs = match[1];
     const code = match[2];
