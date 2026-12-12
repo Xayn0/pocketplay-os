@@ -183,8 +183,9 @@ export function buildSkillSystemPrompt(
     '- Include a mobile viewport meta tag, use touch-action: manipulation (none on canvases), 44px+ touch targets.',
     '- Wrap startup in try/catch and forward window error / unhandledrejection events to PocketPlay.reportError.',
     '',
-    '## Personalization (must be visible)',
-    `- Title: ${customization.title}${customization.subtitle ? ` — ${customization.subtitle}` : ''} ${customization.icon}`,
+    '## Styling & Personalization (must be visible)',
+    `- Include <title>${customization.title}</title> cleanly inside <head>.`,
+    '- Default to a clean, modern dark SaaS aesthetic (matte obsidian surfaces, crisp 1px hairline borders, clear typography, generous spacing, restrained coral/indigo accents) unless the user requested specific colors.',
     `- Palette "${p.name}" (${p.mode}): set CSS variables --pp-primary:${p.primary}; --pp-secondary:${p.secondary}; --pp-bg:${p.bg}; --pp-surface:${p.surface}; --pp-text:${p.text}`,
     `- Control bar placement: "${customization.buttonLayout}" (wrap the app in an element with class "layout-${customization.buttonLayout}")`,
     customization.creatorName ? `- Show a badge reading "Made for ${customization.creatorName}"` : '- No creator badge.',
@@ -213,8 +214,8 @@ export function buildCompactPollinationsPrompt(
   const parts = [
     'PocketPlay OS mobile HTML5 mini-app builder.',
     'HARD LIMIT: keep ENTIRE reply under 2800 characters (~900 tokens) so it ALWAYS finishes with </html>.',
-    'Single-line CSS, concise short JS names, zero comments, zero blank lines, no markdown fences, no external URLs, no eval().',
-    `Apply mobile viewport meta, touch-action:manipulation, CSS vars --pp-primary:${p.primary};--pp-secondary:${p.secondary};--pp-bg:${p.bg};--pp-surface:${p.surface};--pp-text:${p.text}, layout-${customization.buttonLayout}.`,
+    'Single-line CSS, clean dark SaaS UI, concise short JS names, zero comments, zero blank lines, no markdown fences, no external URLs, no eval().',
+    `Include <title>${customization.title}</title>, mobile viewport meta, touch-action:manipulation, CSS vars --pp-primary:${p.primary};--pp-secondary:${p.secondary};--pp-bg:${p.bg};--pp-surface:${p.surface};--pp-text:${p.text}, layout-${customization.buttonLayout}.`,
   ];
   if (customization.creatorName) parts.push(`Include tiny badge: Made for ${customization.creatorName}.`);
   if (customization.customModes.length) parts.push(`Modes: Classic, ${customization.customModes.join(', ')}.`);
