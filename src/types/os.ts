@@ -153,11 +153,12 @@ export interface VerificationReport {
 }
 
 /**
- * Supported generation backends; includes keyless Pollinations, OpenRouter,
+ * Supported generation backends; includes keyless Pollinations & Puter AI, OpenRouter,
  * Gemini, Claude, OpenAI, local Ollama, and 100% offline `builtin-smart`.
  */
 export type ProviderMode =
   | 'pollinations'
+  | 'puter'
   | 'openrouter'
   | 'gemini'
   | 'claude'

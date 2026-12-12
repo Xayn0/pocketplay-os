@@ -263,6 +263,7 @@ export interface OsPreferences {
   soundEnabled?: boolean;
   initialized?: boolean;
   studiosMigratedV2?: boolean;
+  providerMigratedV2?: boolean;
   [key: string]: unknown;
 }
 
@@ -290,6 +291,7 @@ export function savePreferences(update: Partial<OsPreferences>): OsPreferences {
 
 const PROVIDER_MODES: ProviderMode[] = [
   'pollinations',
+  'puter',
   'openrouter',
   'gemini',
   'claude',
@@ -338,6 +340,20 @@ export function getDefaultProviderConfig(options?: {
   const envPreferred = getPreferredEnvProviderConfig(options?.env);
   if (envPreferred) return envPreferred;
   return { mode: 'pollinations', model: 'openai' };
+}
+
+/**
+ * One-time migration for returning v1 users whose stored provider defaulted to `builtin-smart`
+ * before keyless live AI shipped. Never runs in automated tests or offline sessions.
+ */
+export function migrateLegacyProviderIfNeeded(prefs: OsPreferences): OsPreferences {
+  if (prefs.providerMigratedV2) return prefs;
+  if (detectAutomatedTestEnvironment() || !detectBrowserOnline()) return prefs;
+  const parsed = readJson(STORAGE_KEYS.provider);
+  if (isPlainObject(parsed) && parsed.mode === 'builtin-smart') {
+    saveProviderConfig(getDefaultProviderConfig({ online: true, isTestEnv: false }));
+  }
+  return savePreferences({ providerMigratedV2: true });
 }
 
 export function loadProviderConfig(): ProviderConfig {

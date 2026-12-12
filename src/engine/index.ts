@@ -4,6 +4,7 @@ export {
   extractTraits,
   getGuidedIntakeChips,
   archetypeToCategory,
+  detectPuzzleSubject,
   type ArcadeMechanic,
   type ArtSubject,
   type AudioSubject,
@@ -11,6 +12,7 @@ export {
   type ExtractedTraits,
   type IntakeChip,
   type PhysicsSubject,
+  type PuzzleSubject,
   type RouteResult,
   type TimerSubject,
   type ToyArchetype,
@@ -25,6 +27,7 @@ export {
   readBlueprint,
   resolvePalette,
   blueprintFromTraits,
+  describeBlueprint,
   type EvolveOptions,
   type SynthesizeRequest,
   type ToyBlueprint,
@@ -32,6 +35,7 @@ export {
 
 export {
   buildSkillSystemPrompt,
+  buildCompactPollinationsPrompt,
   generateWithProvider,
   extractHtmlFromModelOutput,
   isRemoteProvider,
@@ -45,4 +49,5 @@ export {
   type ProviderRepairFeedback,
   type ProviderRequest,
   type ProviderResult,
+  type PuterLike,
 } from './providers';

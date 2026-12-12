@@ -13,6 +13,7 @@ import {
 } from '../types/os';
 import { generateWithProvider, isRemoteProvider, PROVIDER_DISPLAY_NAMES } from './providers';
 import { resolveEffectiveProviderConfig } from '../config/envKeys';
+import { verifyAndRepairToy } from '../runtime/verifier';
 import {
   SKILL_REGISTRY,
   archetypeToCategory,
@@ -21,6 +22,7 @@ import {
   detectConverterSubject,
   detectMechanics,
   detectPhysicsSubject,
+  detectPuzzleSubject,
   detectStudyTopic,
   detectTimerSubject,
   extractTraits,
@@ -31,6 +33,7 @@ import {
   type ConverterSubject,
   type ExtractedTraits,
   type PhysicsSubject,
+  type PuzzleSubject,
   type TimerSubject,
   type ToyArchetype,
 } from './skills';
@@ -40,6 +43,7 @@ import {
   CONVERTER_JS,
   MUSIC_JS,
   PHYSICS_JS,
+  PUZZLE_JS,
   RUNTIME_JS,
   STUDY_JS,
   TIMER_JS,
@@ -60,6 +64,7 @@ export interface ToyBlueprint {
   gravity: number;
   speed: number;
   powerups: boolean;
+  puzzleSubject?: PuzzleSubject;
   physicsSubject?: PhysicsSubject;
   audioSubject?: AudioSubject;
   artSubject?: ArtSubject;
@@ -73,6 +78,8 @@ export interface SynthesizeRequest {
   categoryHint?: ToyCategory;
   customization?: Partial<ToyCustomization>;
   provider?: ProviderConfig;
+  /** When false (default), remote provider failures propagate instead of silently falling back to offline templates. */
+  allowOfflineFallback?: boolean;
   onProgress?: (e: BuildProgressEvent) => void;
   /** Cancels the build; the promise then rejects with an `AbortError`. */
   signal?: AbortSignal;
@@ -80,6 +87,8 @@ export interface SynthesizeRequest {
 
 export interface EvolveOptions {
   provider?: ProviderConfig;
+  /** When false (default), remote provider failures propagate instead of silently falling back to offline templates. */
+  allowOfflineFallback?: boolean;
   onProgress?: (e: BuildProgressEvent) => void;
   /** Cancels the evolution; the promise then rejects with an `AbortError`. */
   signal?: AbortSignal;
@@ -212,6 +221,7 @@ export function resolvePalette(
 
 const DEFAULT_PALETTE: Record<ToyArchetype, string> = {
   arcade: 'midnight-neon',
+  puzzle: 'midnight-neon',
   physics: 'cyber-cobalt',
   music: 'vapor-orchid',
   art: 'solar-ember',
@@ -231,6 +241,7 @@ export function blueprintFromTraits(t: ExtractedTraits): ToyBlueprint {
     gravity: round2(clamp(t.gravityMultiplier, 0.1, 3)),
     speed: round2(clamp(t.speedMultiplier, 0.25, 4)),
     powerups: t.powerups,
+    puzzleSubject: t.puzzleSubject,
     physicsSubject: t.physicsSubject,
     audioSubject: t.audioSubject,
     artSubject: t.artSubject,
@@ -245,12 +256,20 @@ const MECHANIC_LABEL: Record<ArcadeMechanic, string> = {
   shooter: 'Shooter', 'gravity-flip': 'Gravity Flip', obstacles: 'Obstacles',
 };
 
-function describeBlueprint(bp: ToyBlueprint): string {
+const PUZZLE_LABEL: Record<PuzzleSubject, string> = {
+  sudoku: 'Sudoku 9×9',
+  '2048': '2048 merge puzzle',
+  minesweeper: 'Minesweeper',
+  memory: 'Memory match cards',
+};
+
+export function describeBlueprint(bp: ToyBlueprint): string {
   switch (bp.archetype) {
     case 'arcade':
       return bp.mechanics.length > 1
         ? `${bp.mechanics.map((m) => MECHANIC_LABEL[m]).join(' × ')} mashup`
         : `${MECHANIC_LABEL[bp.mechanics[0] ?? 'dodger']} arcade`;
+    case 'puzzle': return PUZZLE_LABEL[bp.puzzleSubject ?? 'sudoku'];
     case 'physics': return `${bp.physicsSubject ?? 'gravity'} physics sandbox`;
     case 'music': return `${bp.audioSubject ?? 'beat'} synth & sequencer`;
     case 'art': return `${bp.artSubject ?? 'mandala'} art studio`;
@@ -300,11 +319,11 @@ function capabilitiesFor(skills: SkillId[]): ToyCapabilities {
 
 function skillsForBlueprint(bp: ToyBlueprint, prior: SkillId[] = []): SkillId[] {
   const archetypeSkill: Record<ToyArchetype, SkillId> = {
-    arcade: 'arcade-2d', physics: 'physics-sandbox', music: 'audio-synth', art: 'canvas-art',
+    arcade: 'arcade-2d', puzzle: 'utility-studio', physics: 'physics-sandbox', music: 'audio-synth', art: 'canvas-art',
     timer: 'utility-studio', converter: 'utility-studio', study: 'utility-studio',
   };
   const list: SkillId[] = ['mobile-os-ux', 'personal-customizer', archetypeSkill[bp.archetype]];
-  if (bp.archetype === 'arcade' || bp.archetype === 'timer') list.push('audio-synth');
+  if (bp.archetype === 'arcade' || bp.archetype === 'puzzle' || bp.archetype === 'timer') list.push('audio-synth');
   if (bp.archetype !== 'physics' && bp.archetype !== 'art') list.push('offline-vault');
   for (const s of prior) if (!list.includes(s)) list.push(s);
   return list;
@@ -646,9 +665,71 @@ function studyParts(bp: ToyBlueprint): ArchetypeParts {
   return { css, stage, controls, script: STUDY_JS, cfg: { study: { topic, deck } } };
 }
 
+function puzzleParts(bp: ToyBlueprint): ArchetypeParts {
+  const subject = bp.puzzleSubject ?? 'sudoku';
+  const controls = [
+    btn('newpz', '✨', 'New Game', 'primary'),
+    ...(subject === 'sudoku' || subject === '2048' ? [btn('undo', '↩', 'Undo')] : []),
+    ...(subject === 'sudoku' ? [btn('notes', '✏️', 'Notes'), btn('hint', '💡', 'Hint'), btn('check', '✓', 'Check')] : []),
+    btn('sound', '🔊', 'Sound'),
+  ].join('');
+  const stage = `<div class="pz" data-subject="${subject}">
+  <div class="pz-hud"><span id="pz-left"></span><span id="pz-mid"></span><span id="pz-right"></span></div>
+  ${subject === 'sudoku' ? '<div class="pz-subbar" id="pz-subbar"></div>' : ''}
+  <div class="pz-board-wrap"><div class="pz-board" id="pz-board" role="grid" aria-label="Puzzle board"></div></div>
+  <div class="pz-pad" id="pz-pad"></div>
+  <div class="pz-banner" id="pz-banner" hidden><div class="pz-bcard"><h3 id="pz-btitle"></h3><p id="pz-bsub"></p><button class="pp-btn primary" type="button" id="pz-bact">Play Again</button></div></div>
+</div>`;
+  const css = `
+.pz{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:100%;padding:4px 12px 6px;gap:6px}
+.pz-hud{width:min(100%,400px);display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:800;letter-spacing:.03em;color:var(--pp-muted)}
+.pz-subbar{display:flex;gap:6px;justify-content:center;flex:none}
+.pz-board-wrap{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.pz-board{display:grid;background:var(--pp-surface);border:2px solid var(--pp-line);border-radius:14px;overflow:hidden;touch-action:manipulation}
+.pz-sudoku{grid-template-columns:repeat(9,1fr);width:min(90vw,46vh,360px);aspect-ratio:1;border-color:color-mix(in srgb,var(--pp-primary) 45%,var(--pp-line))}
+.pz-cell{border:1px solid color-mix(in srgb,var(--pp-text) 14%,transparent);background:transparent;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:clamp(14px,4vw,19px);cursor:pointer;padding:0;min-width:0;min-height:0;color:var(--pp-primary);transition:background .1s}
+.pz-cell.fixed{color:var(--pp-text)}
+.pz-cell.pz-br{border-right:2px solid color-mix(in srgb,var(--pp-text) 48%,transparent)}
+.pz-cell.pz-bb{border-bottom:2px solid color-mix(in srgb,var(--pp-text) 48%,transparent)}
+.pz-cell.peer{background:color-mix(in srgb,var(--pp-primary) 9%,transparent)}
+.pz-cell.same{background:color-mix(in srgb,var(--pp-primary) 22%,transparent)}
+.pz-cell.sel{background:color-mix(in srgb,var(--pp-primary) 34%,transparent);outline:2px solid var(--pp-primary);outline-offset:-2px}
+.pz-cell.bad{color:#fb7185;background:rgba(244,63,94,.2)}
+.pz-notes{display:grid;grid-template-columns:repeat(3,1fr);width:100%;height:100%;font-size:8px;line-height:1;font-weight:700;color:var(--pp-muted);align-items:center;justify-items:center}
+.pz-notes i{font-style:normal}
+.pz-pad{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:min(100%,380px);flex:none}
+.pz-numpad{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.pz-key{min-height:40px;font-size:16px;padding:0;border-radius:11px}
+.pz-key.done{opacity:.34}
+.pz-2048{grid-template-columns:repeat(4,1fr);gap:8px;padding:8px;width:min(88vw,46vh,340px);aspect-ratio:1;touch-action:none}
+.pz-tile{border-radius:10px;background:color-mix(in srgb,var(--pp-text) 8%,transparent);display:flex;align-items:center;justify-content:center;font-size:clamp(18px,5vw,26px);font-weight:900}
+.pz-tile[data-v="2"]{background:color-mix(in srgb,var(--pp-primary) 16%,var(--pp-surface))}
+.pz-tile[data-v="4"]{background:color-mix(in srgb,var(--pp-primary) 28%,var(--pp-surface))}
+.pz-tile[data-v="8"]{background:color-mix(in srgb,var(--pp-secondary) 35%,var(--pp-surface))}
+.pz-tile[data-v="16"],.pz-tile[data-v="32"]{background:var(--pp-secondary);color:var(--pp-bg)}
+.pz-tile[data-v="64"],.pz-tile[data-v="128"],.pz-tile[data-v="256"],.pz-tile[data-v="512"],.pz-tile[data-v="1024"],.pz-tile[data-v="2048"]{background:var(--pp-primary);color:var(--pp-bg)}
+.pz-dpad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pz-dkey{min-height:44px;font-size:18px}
+.pz-mines{grid-template-columns:repeat(9,1fr);gap:2px;padding:6px;width:min(90vw,48vh,360px);aspect-ratio:1}
+.pz-mcell{border:none;border-radius:6px;background:color-mix(in srgb,var(--pp-primary) 18%,var(--pp-surface));font-weight:800;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pz-mcell.open{background:color-mix(in srgb,var(--pp-text) 6%,var(--pp-bg))}
+.pz-mcell.boom{background:#e11d48;color:#fff}
+.pz-memory{grid-template-columns:repeat(4,1fr);gap:8px;padding:8px;width:min(88vw,48vh,340px);aspect-ratio:1}
+.pz-card{border-radius:12px;border:1px solid var(--pp-line);background:color-mix(in srgb,var(--pp-primary) 18%,var(--pp-surface));font-size:24px;font-weight:800;cursor:pointer;transition:transform .15s,background .2s}
+.pz-card.up{background:var(--pp-surface);border-color:var(--pp-primary)}
+.pz-card.hit{background:color-mix(in srgb,var(--pp-primary) 26%,var(--pp-surface))}
+.pz-banner{position:absolute;inset:0;background:rgba(4,7,18,.78);display:flex;align-items:center;justify-content:center;z-index:25;padding:16px}
+.pz-banner[hidden]{display:none}
+.pz-bcard{width:min(100%,300px);padding:20px;border-radius:20px;background:var(--pp-surface);border:2px solid var(--pp-primary);text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.pz-bcard h3{font-size:20px;font-weight:900}
+.pz-bcard p{font-size:13px;color:var(--pp-muted);font-weight:600}`;
+  return { css, stage, controls, script: PUZZLE_JS, cfg: { puzzle: { subject } } };
+}
+
 function partsFor(bp: ToyBlueprint): ArchetypeParts {
   switch (bp.archetype) {
     case 'arcade': return arcadeParts(bp);
+    case 'puzzle': return puzzleParts(bp);
     case 'physics': return physicsParts(bp);
     case 'music': return musicParts(bp);
     case 'art': return artParts(bp);
@@ -793,8 +874,6 @@ ${parts.stage}
 // ---------------------------------------------------------------------------
 
 const FORBIDDEN: Array<[RegExp, string]> = [
-  [/localStorage/, 'uses localStorage'],
-  [/sessionStorage/, 'uses sessionStorage'],
   [/document\s*\.\s*cookie/, 'touches document.cookie'],
   [/indexedDB/, 'uses indexedDB'],
   [/\beval\s*\(/, 'calls eval('],
@@ -808,9 +887,11 @@ const EXTERNAL_LINK_TAG_RE = /<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\/[
 
 /**
  * Static security & runtime-readiness gate for any toy document (builtin or
- * model generated). Applies safe auto-repairs where possible.
+ * model generated). Shims `localStorage`/`sessionStorage`, strips external
+ * stylesheet links cleanly, and parses inline scripts for JS syntax errors.
  */
 export function verifyToyHtml(input: string): VerificationReport & { html: string } {
+  const hadUpperDoctype = /^\s*<!DOCTYPE\b/.test(input);
   let html = input;
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -842,6 +923,29 @@ export function verifyToyHtml(input: string): VerificationReport & { html: strin
     const hit = re.test(html);
     check(`sandbox:${label.replace(/\s+/g, '-')}`, !hit, hit ? `document ${label}` : `never ${label.replace(/^uses |^calls |^touches |^accesses |^loads /, '')}`, 'error');
   }
+
+  // Run full verifier: auto-shims localStorage/sessionStorage and parses inline JS syntax.
+  const rt = verifyAndRepairToy(html);
+  html = rt.html;
+  if (hadUpperDoctype) {
+    html = html.replace(/^<!doctype html>/i, '<!DOCTYPE html>');
+  }
+  for (const note of rt.report.repairNotes) {
+    if (!repairNotes.includes(note)) repairNotes.push(note);
+  }
+  for (const w of rt.report.warnings) {
+    if (!warnings.includes(w)) warnings.push(w);
+  }
+
+  for (const err of rt.report.errors) {
+    // Skip duplicate external <script src> notice already reported clearly above.
+    if (/External <script src>/i.test(err) && errors.some((e) => /external script/i.test(e))) continue;
+    if (!errors.some((e) => e.toLowerCase().includes(err.toLowerCase()))) {
+      errors.push(err);
+    }
+  }
+  const syntaxCheck = rt.report.checks.find((c) => c.name === 'JavaScript Syntax Parse');
+  if (syntaxCheck) checks.push(syntaxCheck);
 
   const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? [];
   check('inline-script', scripts.length > 0, `${scripts.length} inline script block(s)`, 'error');
@@ -933,6 +1037,7 @@ async function generateHtml(
   emit: Emit,
   existingHtml?: string,
   signal?: AbortSignal,
+  allowOfflineFallback = false,
 ): Promise<GeneratedHtml> {
   const notes: string[] = [];
   if (isRemoteProvider(provider)) {
@@ -953,10 +1058,14 @@ async function generateHtml(
       let report = verifyToyHtml(embedBlueprint(res.html, bp));
       let finalNotes = res.notes;
 
-      // Give the remote LLM 1 targeted self-repair retry with exact verifier errors before falling back.
+      // Skip instant self-repair on Pollinations (45s IP rate limit would trigger HTTP 402);
+      // keep 1 targeted self-repair retry for all other remote providers.
       if (!report.passed) {
         throwIfAborted(signal);
         const firstErrors = [...report.errors];
+        if (effectiveProvider.mode === 'pollinations') {
+          throw new Error(`model output failed verification (${firstErrors.join('; ')})`);
+        }
         await emit('synthesize', `Auto-repairing output with ${providerLabel}...`, 0.74, {
           detail: firstErrors.join('; '),
           skills,
@@ -990,8 +1099,9 @@ async function generateHtml(
       const { html, ...rest } = report;
       return { html, report: rest, notes, usedProvider: true };
     } catch (err) {
-      // A cancelled build must not silently fall back to the built-in engine.
       throwIfAborted(signal);
+      // Never silently replace a failed remote AI request with a random offline template unless explicitly requested.
+      if (!allowOfflineFallback) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       notes.push(`Built offline (Smart Synthesizer fallback: ${msg}). Provider ${effectiveProvider.mode} unavailable, used builtin-smart instead.`);
       await emit('synthesize', 'Provider unavailable — switching to the built-in engine', 0.5, { detail: msg, skills });
@@ -1007,8 +1117,9 @@ async function generateHtml(
 
 /**
  * Turns a plain-English idea into a playable, versioned PocketPlay mini-app.
- * Works fully offline; optionally delegates to a configured local/BYOK model
- * and falls back to the built-in engine if that fails.
+ * Uses the configured remote AI backend cleanly (throwing on error unless
+ * `allowOfflineFallback` is explicitly true), or renders offline templates for
+ * `builtin-smart`.
  */
 export async function synthesizeToy(request: SynthesizeRequest): Promise<ToyApp> {
   const emit = makeEmitter(request.onProgress);
@@ -1029,7 +1140,7 @@ export async function synthesizeToy(request: SynthesizeRequest): Promise<ToyApp>
     const capabilities = capabilitiesFor(route.skills);
     throwIfAborted(request.signal);
     const gen = await generateHtml(
-      bp, customization, slug, route.skills, capabilities, prompt, request.provider, emit, undefined, request.signal,
+      bp, customization, slug, route.skills, capabilities, prompt, request.provider, emit, undefined, request.signal, request.allowOfflineFallback === true,
     );
     throwIfAborted(request.signal);
 
@@ -1174,6 +1285,9 @@ export function planEvolution(app: ToyApp, evolutionPrompt: string, current: Toy
         changes.push(`Mashed in ${MECHANIC_LABEL[m]}`);
       }
     }
+  } else if (bp.archetype === 'puzzle') {
+    const s = detectPuzzleSubject(scrubbed);
+    if (s && s !== bp.puzzleSubject) { bp.puzzleSubject = s; changes.push(`Puzzle → ${s}`); }
   } else if (bp.archetype === 'physics') {
     const s = detectPhysicsSubject(scrubbed);
     if (s && s !== bp.physicsSubject) { bp.physicsSubject = s; changes.push(`Simulation → ${s}`); }
@@ -1224,7 +1338,7 @@ export async function evolveToy(app: ToyApp, evolutionPrompt: string, options: E
     throwIfAborted(options.signal);
     const gen = await generateHtml(
       plan.blueprint, plan.customization, app.slug, skills, capabilities, providerPrompt, options.provider, emit,
-      latest?.html, options.signal,
+      latest?.html, options.signal, options.allowOfflineFallback === true,
     );
     throwIfAborted(options.signal);
 

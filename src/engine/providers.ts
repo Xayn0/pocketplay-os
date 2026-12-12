@@ -35,6 +35,15 @@ export interface ProviderRepairFeedback {
   errors: string[];
 }
 
+export interface PuterLike {
+  ai?: {
+    chat: (
+      prompt: string | Array<{ role: string; content: string }>,
+      options?: { model?: string; stream?: boolean },
+    ) => Promise<unknown>;
+  };
+}
+
 export interface ProviderRequest {
   prompt: string;
   skills: SkillId[];
@@ -47,10 +56,12 @@ export interface ProviderRequest {
   signal?: AbortSignal;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  puterImpl?: PuterLike;
 }
 
 export const DEFAULT_MODELS: Record<Exclude<ProviderMode, 'builtin-smart'>, string> = {
   pollinations: 'openai',
+  puter: 'gpt-4o-mini',
   openrouter: 'qwen/qwen3-coder:free',
   gemini: 'gemini-2.5-flash',
   claude: 'claude-sonnet-4-5',
@@ -65,10 +76,14 @@ export interface ModelPreset {
 
 export const MODEL_PRESETS: Record<Exclude<ProviderMode, 'builtin-smart'>, readonly ModelPreset[]> = {
   pollinations: [
-    { id: 'openai', label: 'OpenAI (Free)' },
-    { id: 'openai-fast', label: 'OpenAI Fast (Free)' },
-    { id: 'qwen-coder', label: 'Qwen Coder (Free)' },
-    { id: 'mistral', label: 'Mistral (Free)' },
+    { id: 'openai', label: 'GPT-6 Luna (Free)' },
+    { id: 'openai-fast', label: 'GPT-6 Luna Fast (Free)' },
+  ],
+  puter: [
+    { id: 'gpt-4o-mini', label: 'GPT-4o Mini (Free)' },
+    { id: 'claude-sonnet-4', label: 'Claude Sonnet 4 (Free)' },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Free)' },
+    { id: 'deepseek-chat', label: 'DeepSeek Chat (Free)' },
   ],
   openrouter: [
     { id: 'qwen/qwen3-coder:free', label: 'Qwen3 Coder (Free)' },
@@ -97,6 +112,7 @@ export const MODEL_PRESETS: Record<Exclude<ProviderMode, 'builtin-smart'>, reado
 
 export const PROVIDER_DISPLAY_NAMES: Record<ProviderMode, string> = {
   pollinations: 'Free Open AI (Pollinations)',
+  puter: 'Puter Free AI (Claude / GPT)',
   openrouter: 'OpenRouter',
   gemini: 'Google Gemini',
   claude: 'Anthropic Claude',
@@ -107,6 +123,7 @@ export const PROVIDER_DISPLAY_NAMES: Record<ProviderMode, string> = {
 
 const DEFAULT_ENDPOINTS: Record<Exclude<ProviderMode, 'builtin-smart'>, string> = {
   pollinations: 'https://text.pollinations.ai/openai',
+  puter: 'https://js.puter.com/v2/',
   openrouter: 'https://openrouter.ai/api/v1/chat/completions',
   gemini: 'https://generativelanguage.googleapis.com/v1beta',
   claude: 'https://api.anthropic.com/v1/messages',
@@ -114,7 +131,10 @@ const DEFAULT_ENDPOINTS: Record<Exclude<ProviderMode, 'builtin-smart'>, string> 
   ollama: 'http://localhost:11434',
 };
 
-export const POLLINATIONS_TIMEOUT_MS = 30_000;
+export const POLLINATIONS_TIMEOUT_MS = 45_000;
+const PUTER_SDK_URL = 'https://js.puter.com/v2/';
+const PUTER_SDK_TIMEOUT_MS = 15_000;
+const PUTER_CHAT_TIMEOUT_MS = 60_000;
 const MAX_OUTPUT_TOKENS = 16000;
 
 export function isRemoteProvider(config?: ProviderConfig): config is ProviderConfig & { mode: Exclude<ProviderMode, 'builtin-smart'> } {
@@ -179,6 +199,28 @@ export function buildSkillSystemPrompt(
     '## User request',
     prompt,
   ].join('\n');
+}
+
+/**
+ * Compact system prompt tailored for Pollinations anonymous endpoint, which enforces a
+ * 1,500-token output cap and truncates verbose documents before `</html>`.
+ */
+export function buildCompactPollinationsPrompt(
+  prompt: string,
+  customization: ToyCustomization,
+): string {
+  const p = customization.palette;
+  const parts = [
+    'PocketPlay OS mobile HTML5 mini-app builder.',
+    'HARD LIMIT: keep ENTIRE reply under 2800 characters (~900 tokens) so it ALWAYS finishes with </html>.',
+    'Single-line CSS, concise short JS names, zero comments, zero blank lines, no markdown fences, no external URLs, no eval().',
+    `Apply mobile viewport meta, touch-action:manipulation, CSS vars --pp-primary:${p.primary};--pp-secondary:${p.secondary};--pp-bg:${p.bg};--pp-surface:${p.surface};--pp-text:${p.text}, layout-${customization.buttonLayout}.`,
+  ];
+  if (customization.creatorName) parts.push(`Include tiny badge: Made for ${customization.creatorName}.`);
+  if (customization.customModes.length) parts.push(`Modes: Classic, ${customization.customModes.join(', ')}.`);
+  parts.push('Reply ONLY with <!DOCTYPE html><html>...</html>.');
+  parts.push(`Request: ${prompt}`);
+  return parts.join(' ');
 }
 
 /**
@@ -339,16 +381,157 @@ async function callPollinations(cfg: ProviderConfig, system: string, req: Provid
     ...req,
     timeoutMs: req.timeoutMs ?? POLLINATIONS_TIMEOUT_MS,
   };
-  const data = asObj(await postJson('pollinations', cfg.endpoint || DEFAULT_ENDPOINTS.pollinations, {}, {
-    model: cfg.model || DEFAULT_MODELS.pollinations,
-    messages: [
-      { role: 'system', content: system },
-      { role: 'user', content: userMessage(effectiveReq) },
-    ],
-  }, effectiveReq));
-  const message = asObj(asObj(asArr(data.choices)[0]).message);
+  let rawData: unknown;
+  try {
+    rawData = await postJson('pollinations', cfg.endpoint || DEFAULT_ENDPOINTS.pollinations, {}, {
+      model: cfg.model || DEFAULT_MODELS.pollinations,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: req.existingHtml ? userMessage(effectiveReq) : `Build "${req.prompt}" now as one tiny complete HTML5 app ending in </html>.` },
+      ],
+    }, effectiveReq);
+  } catch (err) {
+    if (err instanceof ProviderError && err.status === 402) {
+      const waitMatch = /Retry after\s+(\d+s)/i.exec(err.message);
+      const retryHint = waitMatch ? `Retry after ${waitMatch[1]}, or ` : '';
+      throw new ProviderError(
+        'pollinations',
+        'http',
+        `Free Pollinations AI cooldown (1 reply every 45s per IP). ${retryHint}switch to Puter Free AI or paste a free Gemini / OpenRouter key.`,
+        402,
+      );
+    }
+    throw err;
+  }
+  const data = asObj(rawData);
+  const choice = asObj(asArr(data.choices)[0]);
+  const message = asObj(choice.message);
   if (message.refusal) throw new ProviderError('pollinations', 'refusal', String(message.refusal));
-  return String(message.content ?? '');
+  const content = String(message.content ?? '');
+  if (choice.finish_reason === 'length' && !/<\/html>/i.test(content)) {
+    throw new ProviderError(
+      'pollinations',
+      'empty',
+      'Pollinations hit its 1,500-token anonymous cap before closing </html>. Try a shorter prompt, retry in 45s, or switch to Puter Free AI / Gemini / OpenRouter for larger apps.',
+    );
+  }
+  return content;
+}
+
+let puterLoadPromise: Promise<PuterLike> | null = null;
+
+async function loadPuterSdk(timeoutMs = PUTER_SDK_TIMEOUT_MS): Promise<PuterLike> {
+  const g = globalThis as { puter?: PuterLike };
+  if (g.puter?.ai && typeof g.puter.ai.chat === 'function') {
+    return g.puter;
+  }
+  if (typeof document === 'undefined' || !document.head) {
+    throw new ProviderError('puter', 'config', 'Puter Free AI requires a browser environment');
+  }
+  if (!puterLoadPromise) {
+    puterLoadPromise = new Promise<PuterLike>((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>(`script[src="${PUTER_SDK_URL}"]`);
+      const timer = setTimeout(() => {
+        puterLoadPromise = null;
+        reject(new ProviderError('puter', 'timeout', 'Timed out loading Puter AI SDK'));
+      }, timeoutMs);
+      const onReady = () => {
+        clearTimeout(timer);
+        if (g.puter?.ai && typeof g.puter.ai.chat === 'function') {
+          resolve(g.puter);
+        } else {
+          puterLoadPromise = null;
+          reject(new ProviderError('puter', 'network', 'Puter SDK loaded without AI client'));
+        }
+      };
+      const onErr = () => {
+        clearTimeout(timer);
+        puterLoadPromise = null;
+        reject(new ProviderError('puter', 'network', 'Failed to load Puter AI SDK (check internet or blocker)'));
+      };
+      if (existing) {
+        if (g.puter?.ai && typeof g.puter.ai.chat === 'function') {
+          onReady();
+          return;
+        }
+        existing.addEventListener('load', onReady, { once: true });
+        existing.addEventListener('error', onErr, { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = PUTER_SDK_URL;
+      script.async = true;
+      script.addEventListener('load', onReady, { once: true });
+      script.addEventListener('error', onErr, { once: true });
+      document.head.appendChild(script);
+    });
+  }
+  return puterLoadPromise;
+}
+
+function normalizePuterOutput(res: unknown): string {
+  if (typeof res === 'string') return res;
+  const obj = asObj(res);
+  const message = asObj(obj.message);
+  const rawContent = message.content ?? obj.text ?? obj.content;
+  if (typeof rawContent === 'string') return rawContent;
+  if (Array.isArray(rawContent)) {
+    return rawContent
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        const p = asObj(part);
+        return typeof p.text === 'string' ? p.text : '';
+      })
+      .join('');
+  }
+  return '';
+}
+
+async function callPuter(cfg: ProviderConfig, system: string, req: ProviderRequest): Promise<string> {
+  if (req.signal?.aborted) throw new ProviderError('puter', 'timeout', 'request was cancelled');
+  const puter = req.puterImpl ?? (await loadPuterSdk());
+  if (!puter?.ai || typeof puter.ai.chat !== 'function') {
+    throw new ProviderError('puter', 'config', 'Puter AI chat API unavailable');
+  }
+  const model = cfg.model || DEFAULT_MODELS.puter;
+  const messages = [
+    { role: 'system', content: system },
+    { role: 'user', content: userMessage(req) },
+  ];
+  const timeoutMs = req.timeoutMs ?? PUTER_CHAT_TIMEOUT_MS;
+  const chatPromise = Promise.resolve().then(() => puter.ai!.chat(messages, { model, stream: false }));
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  try {
+    const result = await Promise.race([
+      chatPromise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new ProviderError('puter', 'timeout', 'Puter Free AI request timed out')),
+          timeoutMs,
+        );
+        if (req.signal) {
+          onAbort = () => reject(new ProviderError('puter', 'timeout', 'request was cancelled'));
+          req.signal.addEventListener('abort', onAbort, { once: true });
+        }
+      }),
+    ]);
+    const text = normalizePuterOutput(result);
+    if (!text.trim()) {
+      throw new ProviderError('puter', 'empty', 'Puter Free AI returned an empty response');
+    }
+    return text;
+  } catch (err) {
+    if (err instanceof ProviderError) throw err;
+    const msg = err instanceof Error ? err.message : typeof err === 'object' && err !== null && 'error' in err
+      ? String((err as { error?: { message?: unknown } }).error?.message ?? JSON.stringify(err))
+      : String(err);
+    throw new ProviderError('puter', 'network', msg || 'Puter Free AI request failed');
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (onAbort && req.signal) req.signal.removeEventListener('abort', onAbort);
+  }
 }
 
 async function callOpenRouter(cfg: ProviderConfig, system: string, req: ProviderRequest): Promise<string> {
@@ -400,10 +583,13 @@ export async function generateWithProvider(config: ProviderConfig, req: Provider
   if (!isRemoteProvider(effective)) {
     throw new ProviderError(effective.mode, 'config', 'builtin-smart does not use a remote provider');
   }
-  const system = buildSkillSystemPrompt(req.prompt, req.skills, req.customization, req.capabilities);
+  const system = effective.mode === 'pollinations'
+    ? buildCompactPollinationsPrompt(req.prompt, req.customization)
+    : buildSkillSystemPrompt(req.prompt, req.skills, req.customization, req.capabilities);
   let raw: string;
   switch (effective.mode) {
     case 'pollinations': raw = await callPollinations(effective, system, req); break;
+    case 'puter': raw = await callPuter(effective, system, req); break;
     case 'openrouter': raw = await callOpenRouter(effective, system, req); break;
     case 'ollama': raw = await callOllama(effective, system, req); break;
     case 'gemini': raw = await callGemini(effective, system, req); break;
