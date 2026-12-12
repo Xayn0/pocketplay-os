@@ -1,14 +1,39 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Cpu, Layout, Palette, ShieldCheck, Sparkles, User, Wand2, X, AlertTriangle } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Cpu,
+  ExternalLink,
+  KeyRound,
+  Layout,
+  Palette,
+  ShieldCheck,
+  Sparkles,
+  User,
+  Wand2,
+  X,
+} from 'lucide-react';
 import {
   PRESET_PALETTES,
   type BuildProgressEvent,
   type ButtonLayout,
   type ProviderConfig,
+  type ProviderMode,
   type ThemePalette,
   type ToyApp,
 } from '../types/os';
-import { SKILL_REGISTRY, getGuidedIntakeChips, routeSkills, synthesizeToy } from '../engine';
+import {
+  DEFAULT_MODELS,
+  MODEL_PRESETS,
+  PROVIDER_DISPLAY_NAMES,
+  SKILL_REGISTRY,
+  getGuidedIntakeChips,
+  routeSkills,
+  synthesizeToy,
+} from '../engine';
+import { hasEnvApiKeyForMode } from '../config/envKeys';
 import { utf8ByteLength, verifyAndRepairToy } from '../runtime';
 
 const PROMPT_IDEAS = [
@@ -28,10 +53,32 @@ const LAYOUT_OPTIONS: Array<{ id: ButtonLayout; label: string }> = [
   { id: 'minimal', label: 'Minimal' },
 ];
 
+const ENGINE_CHIPS: Array<{ mode: ProviderMode; label: string; isByok?: boolean }> = [
+  { mode: 'pollinations', label: 'Free Open AI (No Key)' },
+  { mode: 'openrouter', label: 'OpenRouter (Free/Paid)', isByok: true },
+  { mode: 'gemini', label: 'Gemini (Free Tier)', isByok: true },
+  { mode: 'claude', label: 'Claude', isByok: true },
+  { mode: 'openai', label: 'OpenAI', isByok: true },
+  { mode: 'ollama', label: 'Ollama' },
+  { mode: 'builtin-smart', label: 'Offline Templates' },
+];
+
+const BYOK_KEY_LINKS: Partial<Record<ProviderMode, { label: string; href: string }>> = {
+  openrouter: { label: 'openrouter.ai/keys', href: 'https://openrouter.ai/keys' },
+  gemini: { label: 'aistudio.google.com/apikey', href: 'https://aistudio.google.com/apikey' },
+  claude: { label: 'console.anthropic.com', href: 'https://console.anthropic.com/settings/keys' },
+  openai: { label: 'platform.openai.com', href: 'https://platform.openai.com/api-keys' },
+};
+
+function isByokMode(mode: ProviderMode): boolean {
+  return mode === 'openrouter' || mode === 'gemini' || mode === 'claude' || mode === 'openai';
+}
+
 export interface CreatorStudioProps {
   defaultCreatorName?: string;
   defaultButtonLayout?: ButtonLayout;
   provider: ProviderConfig;
+  onUpdateProvider?: (config: ProviderConfig) => void;
   onClose: () => void;
   onCreated: (app: ToyApp) => void;
 }
@@ -40,6 +87,7 @@ export function CreatorStudio({
   defaultCreatorName = '',
   defaultButtonLayout = 'bottom',
   provider,
+  onUpdateProvider,
   onClose,
   onCreated,
 }: CreatorStudioProps) {
@@ -47,10 +95,36 @@ export function CreatorStudio({
   const [selectedPalette, setSelectedPalette] = useState<ThemePalette | null>(null);
   const [buttonLayout, setButtonLayout] = useState<ButtonLayout>(defaultButtonLayout);
   const [creatorName, setCreatorName] = useState(defaultCreatorName);
+  const [activeProvider, setActiveProvider] = useState<ProviderConfig>({ ...provider });
+  const [keyDrawerOpen, setKeyDrawerOpen] = useState<boolean>(
+    () => isByokMode(provider.mode) && !provider.apiKey?.trim() && !hasEnvApiKeyForMode(provider.mode),
+  );
   const [building, setBuilding] = useState(false);
   const [progress, setProgress] = useState<BuildProgressEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setActiveProvider({ ...provider });
+  }, [provider]);
+
+  const updateEngine = (patch: Partial<ProviderConfig>) => {
+    const nextMode = patch.mode ?? activeProvider.mode;
+    const modeChanged = patch.mode !== undefined && patch.mode !== activeProvider.mode;
+    const next: ProviderConfig = {
+      ...activeProvider,
+      ...patch,
+      ...(modeChanged && nextMode !== 'builtin-smart'
+        ? { model: DEFAULT_MODELS[nextMode] }
+        : {}),
+    };
+    setActiveProvider(next);
+    onUpdateProvider?.(next);
+    if (modeChanged) {
+      const needsKey = isByokMode(nextMode) && !next.apiKey?.trim() && !hasEnvApiKeyForMode(nextMode);
+      setKeyDrawerOpen(needsKey);
+    }
+  };
 
   // Cancel any in-flight synthesis when the studio unmounts.
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -111,7 +185,7 @@ export function CreatorStudio({
 
       const app = await synthesizeToy({
         prompt: cleanPrompt,
-        provider,
+        provider: activeProvider,
         customization: {
           ...(selectedPalette ? { palette: selectedPalette, badgeColor: selectedPalette.primary } : {}),
           buttonLayout,
@@ -186,6 +260,165 @@ export function CreatorStudio({
 
         {/* Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-4 space-y-4 os-scroll">
+          {/* Compact AI Engine Selector Bar */}
+          <div
+            data-testid="creator-engine-bar"
+            className="rounded-2xl bg-slate-900/70 border border-white/12 p-3 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                <Cpu size={13} className="text-cyan-400" />
+                AI Generation Engine
+              </span>
+              {(isByokMode(activeProvider.mode) || activeProvider.mode === 'ollama') && (
+                <button
+                  type="button"
+                  data-testid="creator-apikey-toggle"
+                  onClick={() => setKeyDrawerOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border border-amber-400/35 transition cursor-pointer"
+                >
+                  <KeyRound size={11} />
+                  {activeProvider.mode === 'ollama'
+                    ? 'Ollama Endpoint'
+                    : activeProvider.apiKey?.trim() || hasEnvApiKeyForMode(activeProvider.mode)
+                      ? 'API Key Ready'
+                      : 'Paste API Key'}
+                  {keyDrawerOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {ENGINE_CHIPS.map((eng) => {
+                const selected = activeProvider.mode === eng.mode;
+                return (
+                  <button
+                    key={eng.mode}
+                    type="button"
+                    data-testid={`engine-chip-${eng.mode}`}
+                    onClick={() => updateEngine({ mode: eng.mode })}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                      selected
+                        ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 border-transparent shadow-sm'
+                        : 'bg-slate-950/60 text-slate-300 border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    {eng.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Collapsible inline API key / Ollama config drawer */}
+            {keyDrawerOpen && activeProvider.mode !== 'builtin-smart' && activeProvider.mode !== 'pollinations' && (
+              <div
+                data-testid="creator-apikey-drawer"
+                className="pt-2 mt-1 border-t border-white/10 space-y-2"
+              >
+                {isByokMode(activeProvider.mode) ? (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-300 font-semibold">
+                        {PROVIDER_DISPLAY_NAMES[activeProvider.mode]} API Key (stored locally in browser)
+                      </span>
+                      {hasEnvApiKeyForMode(activeProvider.mode) && !activeProvider.apiKey?.trim() && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 border border-emerald-400/35 font-semibold">
+                          Loaded from .env.local
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      type="password"
+                      data-testid="creator-apikey-input"
+                      value={activeProvider.apiKey ?? ''}
+                      onChange={(e) => updateEngine({ apiKey: e.target.value })}
+                      placeholder={
+                        hasEnvApiKeyForMode(activeProvider.mode)
+                          ? 'Using .env.local key (paste here to override)...'
+                          : 'Paste your API key...'
+                      }
+                      className="w-full rounded-xl bg-slate-950/80 border border-white/15 focus:border-cyan-400/60 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {BYOK_KEY_LINKS[activeProvider.mode] && (
+                          <a
+                            href={BYOK_KEY_LINKS[activeProvider.mode]!.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline font-semibold"
+                          >
+                            Get key at {BYOK_KEY_LINKS[activeProvider.mode]!.label}
+                            <ExternalLink size={11} />
+                          </a>
+                        )}
+                        {activeProvider.mode !== 'openrouter' && (
+                          <a
+                            href="https://openrouter.ai/keys"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-slate-400 hover:text-cyan-300 hover:underline"
+                          >
+                            OpenRouter Keys ↗
+                          </a>
+                        )}
+                        {activeProvider.mode !== 'gemini' && (
+                          <a
+                            href="https://aistudio.google.com/apikey"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-slate-400 hover:text-cyan-300 hover:underline"
+                          >
+                            Gemini Free Key ↗
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <label htmlFor="creator-ollama-endpoint" className="text-[11px] font-semibold text-slate-300">
+                      Local Ollama Endpoint
+                    </label>
+                    <input
+                      id="creator-ollama-endpoint"
+                      type="text"
+                      value={activeProvider.endpoint ?? ''}
+                      onChange={(e) => updateEngine({ endpoint: e.target.value })}
+                      placeholder="http://localhost:11434"
+                      className="w-full rounded-xl bg-slate-950/80 border border-white/15 px-3 py-1.5 text-xs text-slate-100 outline-none focus:border-cyan-400/60"
+                    />
+                  </div>
+                )}
+
+                {/* Quick model presets */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+                    Model:
+                  </span>
+                  {MODEL_PRESETS[activeProvider.mode].map((preset) => {
+                    const currentModel = activeProvider.model || DEFAULT_MODELS[activeProvider.mode as Exclude<ProviderMode, 'builtin-smart'>];
+                    const isActive = currentModel === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => updateEngine({ model: preset.id })}
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
+                          isActive
+                            ? 'bg-cyan-400/20 text-cyan-200 border-cyan-400/50'
+                            : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Prompt textarea */}
           <div className="space-y-2">
             <label htmlFor="creator-prompt" className="text-xs font-semibold uppercase tracking-wider text-slate-300">
@@ -409,8 +642,11 @@ export function CreatorStudio({
 
           {/* Footer Submit */}
           <div className="flex items-center justify-between gap-3 pt-1">
-            <span className="text-[11px] text-slate-400">
-              Engine: <strong className="text-slate-200">{provider.mode === 'builtin-smart' ? 'Built-In Smart Synthesizer' : provider.mode}</strong>
+            <span className="text-[11px] text-slate-400 truncate">
+              Engine:{' '}
+              <strong className="text-slate-200">
+                {PROVIDER_DISPLAY_NAMES[activeProvider.mode]}
+              </strong>
             </span>
             <button
               type="submit"

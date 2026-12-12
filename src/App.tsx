@@ -41,6 +41,7 @@ import {
   buildMiniEvoWalkerHtml,
   buildPocketSynthHtml,
   createDefaultStarterToys,
+  createFlagshipStudioApps,
   type StarterBuildOptions,
 } from './starters';
 import { HomeScreen } from './components/HomeScreen';
@@ -126,7 +127,23 @@ function hydrateInitialVault(): { apps: ToyApp[]; prefs: OsPreferences } {
   if (!prefs.initialized && apps.length === 0) {
     apps = createDefaultStarterToys();
     saveApps(apps);
-    prefs = savePreferences({ initialized: true });
+    prefs = savePreferences({ initialized: true, studiosMigratedV2: true });
+  } else if (!prefs.studiosMigratedV2) {
+    // Non-destructive v2.0 migration: add the 3 Flagship AI Studios to existing vaults
+    // without touching or removing any user-created toys.
+    const studios = createFlagshipStudioApps();
+    const existingIds = new Set(apps.map((a) => a.id));
+    const missingStudios = studios.filter((s) => !existingIds.has(s.id));
+    if (missingStudios.length > 0) {
+      const flapIdx = apps.findIndex((a) => a.isDefaultGame || a.slug === 'flapsling');
+      if (flapIdx >= 0) {
+        apps = [...apps.slice(0, flapIdx + 1), ...missingStudios, ...apps.slice(flapIdx + 1)];
+      } else {
+        apps = [...missingStudios, ...apps];
+      }
+      saveApps(apps);
+    }
+    prefs = savePreferences({ studiosMigratedV2: true });
   }
   return { apps, prefs };
 }
@@ -207,7 +224,11 @@ export function App() {
       setCreatorOpen(false);
       setRunningAppId(newApp.id);
       setRunnerEvolveOpen(false);
-      notifySaved(`Created ${newApp.customization.title}!`);
+      const changelog = newApp.versions[newApp.versions.length - 1]?.changelog ?? '';
+      const builtMatch = /Built with [^.)]+(?:\([^)]*\))?/.exec(changelog);
+      const fallbackMatch = /Built offline \(Smart Synthesizer[^)]*\)/.exec(changelog);
+      const suffix = builtMatch ? ` · ${builtMatch[0]}` : fallbackMatch ? ` · ${fallbackMatch[0]}` : '';
+      notifySaved(`Created ${newApp.customization.title}!${suffix}`);
     },
     [notifySaved],
   );
@@ -437,7 +458,7 @@ export function App() {
 
   const handleCleanSlate = useCallback(() => {
     resetVault();
-    const prefs = savePreferences({ initialized: true });
+    const prefs = savePreferences({ initialized: true, studiosMigratedV2: true });
     setPreferences(prefs);
     setApps([]);
     setRunningAppId(null);
@@ -456,11 +477,11 @@ export function App() {
     const customApps = current.filter((a) => !starterIds.has(a.id));
     const merged = [...starters, ...customApps];
     saveApps(merged);
-    const prefs = savePreferences({ initialized: true });
+    const prefs = savePreferences({ initialized: true, studiosMigratedV2: true });
     setPreferences(prefs);
     setApps(merged);
     setSettingsOpen(false);
-    notifySaved('Restored all 5 handcrafted starter toys!');
+    notifySaved(`Restored all ${starters.length} starter toys & flagship AI studios!`);
   }, [notifySaved]);
 
   const handleCopyRemixLink = useCallback(
@@ -582,6 +603,7 @@ export function App() {
           defaultCreatorName={preferences.creatorName}
           defaultButtonLayout={preferences.defaultButtonLayout}
           provider={provider}
+          onUpdateProvider={handleUpdateProvider}
           onClose={() => setCreatorOpen(false)}
           onCreated={handleCreatedApp}
         />

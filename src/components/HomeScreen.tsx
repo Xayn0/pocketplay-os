@@ -271,7 +271,9 @@ export function HomeScreen({
               <ShieldCheck size={13} />
               {provider.mode === 'builtin-smart'
                 ? 'Zero-API Offline Ready'
-                : `${provider.mode.toUpperCase()} + Offline Fallback`}
+                : provider.mode === 'pollinations'
+                  ? 'Free Open AI · Zero Key'
+                  : `${provider.mode.toUpperCase()} + Offline Fallback`}
             </span>
 
             <span className={`font-medium ${mutedText}`}>
@@ -365,7 +367,7 @@ export function HomeScreen({
                   <h2 className="text-xl font-bold tracking-tight">Clean Slate Vault</h2>
                   <p className={`text-sm leading-relaxed ${mutedText}`}>
                     Your personal OS is empty and ready. Create a brand-new playable toy from a prompt or bring back
-                    the 5 handcrafted starter apps.
+                    the starter toys &amp; Flagship AI Studios.
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
@@ -472,6 +474,17 @@ export function HomeScreen({
                       {app.isDefaultGame ? (
                         <span className="inline-block px-1.5 py-[1px] rounded-full text-[9px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/35">
                           Default Game
+                        </span>
+                      ) : app.badgeLabel ? (
+                        <span
+                          data-testid={`badge-studio-${app.slug}`}
+                          className={`inline-block px-1.5 py-[1px] rounded-full text-[9px] font-bold tracking-wide ${
+                            isLight
+                              ? 'bg-cyan-500/15 text-cyan-800 border border-cyan-500/35'
+                              : 'bg-cyan-400/15 text-cyan-200 border border-cyan-400/35'
+                          }`}
+                        >
+                          {app.badgeLabel}
                         </span>
                       ) : !app.isStarter ? (
                         <span

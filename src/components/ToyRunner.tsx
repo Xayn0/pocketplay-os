@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   Code2,
+  ExternalLink,
   Flag,
   History,
   Home,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { BuildProgressEvent, ToyApp } from '../types/os';
 import { buildSandboxedSrcDoc, createAppStorageAdapter, createHostBridgeHandler } from '../runtime';
+import { isTrustedHostedStudioApp } from '../starters';
 import { ToyIcon } from './HomeScreen';
 
 const QUICK_EVOLVE_CHIPS = [
@@ -74,12 +76,18 @@ export function ToyRunner({
   const navigationResetsRef = useRef(0);
   const evolveAbortRef = useRef<AbortController | null>(null);
 
+  const isHostedStudio = isTrustedHostedStudioApp(app);
+  const hostedStudioUrl = isHostedStudio ? app.hostedUrl : null;
+
   const activeVersion = useMemo(
     () => app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1],
     [app],
   );
 
-  const builtSrcDoc = useMemo(() => buildSandboxedSrcDoc(app, activeVersion), [app, activeVersion]);
+  const builtSrcDoc = useMemo(
+    () => (isHostedStudio ? '' : buildSandboxedSrcDoc(app, activeVersion)),
+    [app, activeVersion, isHostedStudio],
+  );
   const srcDoc = frameHalted ? HALTED_SRC_DOC : builtSrcDoc;
   const frameKey = `${app.id}-v${activeVersion?.version ?? app.currentVersion}-${app.updatedAt}-${iframeKey}`;
 
@@ -228,9 +236,15 @@ export function ToyRunner({
                 <ToyIcon icon={app.customization.icon} size={14} />
               </span>
               <span className="text-xs sm:text-sm font-bold truncate">{app.customization.title}</span>
-              <span className="px-1.5 py-0.5 rounded-md bg-cyan-400/15 text-cyan-300 border border-cyan-400/30 font-mono text-[10px] font-bold shrink-0">
-                v{app.currentVersion}
-              </span>
+              {isHostedStudio ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-cyan-400/15 text-cyan-200 border border-cyan-400/30 text-[10px] font-bold shrink-0">
+                  {app.badgeLabel ?? 'Live Studio'}
+                </span>
+              ) : (
+                <span className="px-1.5 py-0.5 rounded-md bg-cyan-400/15 text-cyan-300 border border-cyan-400/30 font-mono text-[10px] font-bold shrink-0">
+                  v{app.currentVersion}
+                </span>
+              )}
               {!app.isStarter && (
                 <span
                   data-testid="badge-ai-made"
@@ -244,85 +258,112 @@ export function ToyRunner({
 
           {/* Right: Action Controls */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <button
-              type="button"
-              data-testid="runner-customize-btn"
-              onClick={onOpenCustomize}
-              disabled={evolving}
-              title={evolving ? 'Wait for the evolution to finish' : 'Customize theme, layout & modes'}
-              aria-label="Customize"
-              className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Sliders size={14} className="text-violet-300" />
-              <span className="hidden md:inline">Customize</span>
-            </button>
+            {isHostedStudio && hostedStudioUrl ? (
+              <>
+                <a
+                  href={hostedStudioUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="hosted-open-tab-link"
+                  className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-cyan-400/20 to-violet-500/20 hover:from-cyan-400/30 hover:to-violet-500/30 border border-cyan-400/40 text-cyan-200 flex items-center gap-1.5 text-xs font-semibold transition"
+                >
+                  <ExternalLink size={13} />
+                  <span>Open Full Tab ↗</span>
+                </a>
+                <button
+                  type="button"
+                  data-testid="runner-report-btn"
+                  onClick={onOpenReport}
+                  title="Report content or bug"
+                  aria-label="Report"
+                  className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-white/8 hover:bg-rose-500/20 border border-white/10 flex items-center justify-center text-slate-300 hover:text-rose-300 transition cursor-pointer"
+                >
+                  <Flag size={14} />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-testid="runner-customize-btn"
+                  onClick={onOpenCustomize}
+                  disabled={evolving}
+                  title={evolving ? 'Wait for the evolution to finish' : 'Customize theme, layout & modes'}
+                  aria-label="Customize"
+                  className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Sliders size={14} className="text-violet-300" />
+                  <span className="hidden md:inline">Customize</span>
+                </button>
 
-            <button
-              type="button"
-              data-testid="runner-evolve-btn"
-              onClick={() => setEvolveOpen((prev) => !prev)}
-              title="Evolve this toy with natural language"
-              aria-label="Evolve"
-              className={`h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${
-                evolveOpen
-                  ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 border-transparent shadow'
-                  : 'bg-white/8 hover:bg-white/15 text-slate-100 border-white/10'
-              }`}
-            >
-              <Wand2 size={14} className={evolveOpen ? 'text-slate-950' : 'text-amber-300'} />
-              <span className="hidden sm:inline">Evolve</span>
-            </button>
+                <button
+                  type="button"
+                  data-testid="runner-evolve-btn"
+                  onClick={() => setEvolveOpen((prev) => !prev)}
+                  title="Evolve this toy with natural language"
+                  aria-label="Evolve"
+                  className={`h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${
+                    evolveOpen
+                      ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 border-transparent shadow'
+                      : 'bg-white/8 hover:bg-white/15 text-slate-100 border-white/10'
+                  }`}
+                >
+                  <Wand2 size={14} className={evolveOpen ? 'text-slate-950' : 'text-amber-300'} />
+                  <span className="hidden sm:inline">Evolve</span>
+                </button>
 
-            <button
-              type="button"
-              data-testid="runner-timemachine-btn"
-              onClick={onOpenTimeMachine}
-              disabled={evolving}
-              title={evolving ? 'Wait for the evolution to finish' : 'Time Machine version history'}
-              aria-label="Time Machine"
-              className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <History size={14} className="text-emerald-300" />
-              <span className="hidden lg:inline">History</span>
-            </button>
+                <button
+                  type="button"
+                  data-testid="runner-timemachine-btn"
+                  onClick={onOpenTimeMachine}
+                  disabled={evolving}
+                  title={evolving ? 'Wait for the evolution to finish' : 'Time Machine version history'}
+                  aria-label="Time Machine"
+                  className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <History size={14} className="text-emerald-300" />
+                  <span className="hidden lg:inline">History</span>
+                </button>
 
-            <button
-              type="button"
-              data-testid="runner-inspector-btn"
-              onClick={onOpenInspector}
-              title="Inspect source, skills & export"
-              aria-label="Inspector"
-              className="h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer"
-            >
-              <Code2 size={14} className="text-sky-300" />
-              <span className="hidden lg:inline">Inspect</span>
-            </button>
+                <button
+                  type="button"
+                  data-testid="runner-inspector-btn"
+                  onClick={onOpenInspector}
+                  title="Inspect source, skills & export"
+                  aria-label="Inspector"
+                  className="h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer"
+                >
+                  <Code2 size={14} className="text-sky-300" />
+                  <span className="hidden lg:inline">Inspect</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handleCopy}
-              title="Copy #remix share URL"
-              aria-label="Copy Remix Link"
-              className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center transition cursor-pointer"
-            >
-              {copiedRemix ? <Check size={14} className="text-emerald-400" /> : <Share2 size={14} className="text-cyan-300" />}
-            </button>
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  title="Copy #remix share URL"
+                  aria-label="Copy Remix Link"
+                  className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center transition cursor-pointer"
+                >
+                  {copiedRemix ? <Check size={14} className="text-emerald-400" /> : <Share2 size={14} className="text-cyan-300" />}
+                </button>
 
-            <button
-              type="button"
-              data-testid="runner-report-btn"
-              onClick={onOpenReport}
-              title="Report content or bug"
-              aria-label="Report"
-              className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-white/8 hover:bg-rose-500/20 border border-white/10 flex items-center justify-center text-slate-300 hover:text-rose-300 transition cursor-pointer"
-            >
-              <Flag size={14} />
-            </button>
+                <button
+                  type="button"
+                  data-testid="runner-report-btn"
+                  onClick={onOpenReport}
+                  title="Report content or bug"
+                  aria-label="Report"
+                  className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-white/8 hover:bg-rose-500/20 border border-white/10 flex items-center justify-center text-slate-300 hover:text-rose-300 transition cursor-pointer"
+                >
+                  <Flag size={14} />
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Toggleable Inline Evolve Drawer */}
-        {evolveOpen && (
+        {/* Toggleable Inline Evolve Drawer (sandboxed toys only) */}
+        {!isHostedStudio && evolveOpen && (
           <div className="mt-2.5 rounded-2xl bg-slate-900/95 border border-cyan-400/30 p-3 space-y-2.5 shadow-xl">
             <form
               onSubmit={(e) => {
@@ -427,18 +468,31 @@ export function ToyRunner({
         </div>
       )}
 
-      {/* Sandboxed Mini-App Viewport */}
+      {/* Sandboxed Mini-App Viewport or Trusted Flagship Studio Frame */}
       <div className="relative flex-1 min-h-0 w-full bg-slate-950">
-        <iframe
-          ref={iframeRef}
-          key={frameKey}
-          data-testid="toy-runner-iframe"
-          title={app.customization.title}
-          sandbox="allow-scripts allow-forms allow-pointer-lock"
-          srcDoc={srcDoc}
-          onLoad={handleFrameLoad}
-          className="w-full h-full border-0 block bg-slate-950"
-        />
+        {isHostedStudio && hostedStudioUrl ? (
+          <iframe
+            ref={iframeRef}
+            key={`studio-${app.id}-${iframeKey}`}
+            data-testid="toy-runner-iframe"
+            data-hosted-studio="true"
+            title={app.customization.title}
+            src={hostedStudioUrl}
+            allow="fullscreen; accelerometer; autoplay"
+            className="w-full h-full border-0 block bg-slate-950"
+          />
+        ) : (
+          <iframe
+            ref={iframeRef}
+            key={frameKey}
+            data-testid="toy-runner-iframe"
+            title={app.customization.title}
+            sandbox="allow-scripts allow-forms allow-pointer-lock"
+            srcDoc={srcDoc}
+            onLoad={handleFrameLoad}
+            className="w-full h-full border-0 block bg-slate-950"
+          />
+        )}
 
         {/* Host Bridge Toast Overlay */}
         {toastMessage && (

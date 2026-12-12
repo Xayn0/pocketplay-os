@@ -16,25 +16,29 @@ import {
   X,
 } from 'lucide-react';
 import type { ButtonLayout, ProviderConfig, ProviderMode, ToyApp } from '../types/os';
-import { DEFAULT_MODELS } from '../engine';
+import { DEFAULT_MODELS, MODEL_PRESETS } from '../engine';
+import { hasEnvApiKeyForMode } from '../config/envKeys';
 import { computeAppFootprintBytes, type OsPreferences } from '../runtime';
 import { WALLPAPERS, formatBytes } from './HomeScreen';
 
-const PROVIDER_OPTIONS: Array<{ mode: ProviderMode; label: string; desc: string }> = [
+const PROVIDER_OPTIONS: Array<{ mode: ProviderMode; label: string; desc: string; badge?: string }> = [
   {
-    mode: 'builtin-smart',
-    label: 'Built-In Smart Synthesizer (Zero API Keys)',
-    desc: '100% offline, instant, free forever. No cloud calls or keys needed.',
+    mode: 'pollinations',
+    label: 'Free Open AI · Pollinations (No Key)',
+    desc: 'Real AI HTML5 generation with zero API key required, plus automatic offline fallback.',
+    badge: 'Zero Key',
   },
   {
-    mode: 'ollama',
-    label: 'Local Ollama (On-Device / LAN)',
-    desc: 'Connect to your local Ollama server with automatic offline fallback.',
+    mode: 'openrouter',
+    label: 'OpenRouter (Free & Paid Models · BYOK)',
+    desc: 'Access Qwen3 Coder Free, Llama 3.3 70B Free, DeepSeek R1 Free, Claude & Gemini via one key.',
+    badge: 'Free Models',
   },
   {
     mode: 'gemini',
-    label: 'Google Gemini (BYOK)',
-    desc: 'Bring your own Gemini API key stored locally in your browser.',
+    label: 'Google Gemini (Free Tier · BYOK)',
+    desc: 'Bring your own Gemini API key stored locally in your browser (or .env.local).',
+    badge: 'Free Tier',
   },
   {
     mode: 'claude',
@@ -46,7 +50,25 @@ const PROVIDER_OPTIONS: Array<{ mode: ProviderMode; label: string; desc: string 
     label: 'OpenAI (BYOK)',
     desc: 'Bring your own OpenAI API key stored locally in your browser.',
   },
+  {
+    mode: 'ollama',
+    label: 'Local Ollama (On-Device / LAN)',
+    desc: 'Connect to your local Ollama server with automatic offline fallback.',
+  },
+  {
+    mode: 'builtin-smart',
+    label: 'Offline Templates · Built-In Smart Synthesizer',
+    desc: '100% offline, instant, free forever. No cloud calls or keys needed.',
+    badge: 'Offline',
+  },
 ];
+
+const SETTINGS_KEY_LINKS: Partial<Record<ProviderMode, { label: string; href: string }>> = {
+  openrouter: { label: 'Get Free Key at openrouter.ai/keys ↗', href: 'https://openrouter.ai/keys' },
+  gemini: { label: 'Get Free Key at aistudio.google.com/apikey ↗', href: 'https://aistudio.google.com/apikey' },
+  claude: { label: 'Anthropic Console Keys ↗', href: 'https://console.anthropic.com/settings/keys' },
+  openai: { label: 'OpenAI API Keys ↗', href: 'https://platform.openai.com/api-keys' },
+};
 
 export interface SettingsModalProps {
   apps: ToyApp[];
@@ -86,7 +108,15 @@ export function SettingsModal({
   const totalBytes = useMemo(() => storageRows.reduce((s, r) => s + r.bytes, 0), [storageRows]);
 
   const handleProviderChange = (patch: Partial<ProviderConfig>) => {
-    const next = { ...providerDraft, ...patch };
+    const modeChanged = patch.mode !== undefined && patch.mode !== providerDraft.mode;
+    const nextMode = patch.mode ?? providerDraft.mode;
+    const next: ProviderConfig = {
+      ...providerDraft,
+      ...patch,
+      ...(modeChanged && nextMode !== 'builtin-smart'
+        ? { model: DEFAULT_MODELS[nextMode] }
+        : {}),
+    };
     setProviderDraft(next);
     onUpdateProvider(next);
   };
@@ -245,6 +275,7 @@ export function SettingsModal({
                   <button
                     key={opt.mode}
                     type="button"
+                    data-testid={`settings-provider-${opt.mode}`}
                     onClick={() => handleProviderChange({ mode: opt.mode })}
                     className={`w-full rounded-xl p-2.5 border text-left transition cursor-pointer ${
                       selected
@@ -252,7 +283,14 @@ export function SettingsModal({
                         : 'bg-slate-950/60 border-white/8 text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    <div className="text-xs font-bold">{opt.label}</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold">{opt.label}</span>
+                      {opt.badge && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-400/15 text-cyan-200 border border-cyan-400/30 shrink-0">
+                          {opt.badge}
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-slate-400">{opt.desc}</div>
                   </button>
                 );
@@ -260,54 +298,107 @@ export function SettingsModal({
             </div>
 
             {providerDraft.mode !== 'builtin-smart' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
-                <div className="space-y-1">
-                  <label htmlFor="provider-model" className="text-[11px] font-semibold text-slate-300">
-                    Model Name
-                  </label>
-                  <input
-                    id="provider-model"
-                    type="text"
-                    value={providerDraft.model ?? ''}
-                    onChange={(e) => handleProviderChange({ model: e.target.value })}
-                    placeholder={DEFAULT_MODELS[providerDraft.mode]}
-                    className="w-full rounded-xl bg-slate-950/80 border border-white/10 px-3 py-1.5 text-xs outline-none focus:border-cyan-400/60"
-                  />
+              <div className="space-y-3 pt-2 border-t border-white/10">
+                {/* Model Presets */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-slate-300">Quick Model Presets</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MODEL_PRESETS[providerDraft.mode].map((preset) => {
+                      const currentModel = providerDraft.model || DEFAULT_MODELS[providerDraft.mode as Exclude<ProviderMode, 'builtin-smart'>];
+                      const active = currentModel === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => handleProviderChange({ model: preset.id })}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                            active
+                              ? 'bg-cyan-400/20 text-cyan-200 border-cyan-400/50'
+                              : 'bg-slate-950/70 text-slate-300 border-white/10 hover:bg-white/10'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {providerDraft.mode === 'ollama' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="space-y-1">
-                    <label htmlFor="provider-endpoint" className="text-[11px] font-semibold text-slate-300">
-                      Ollama Endpoint
+                    <label htmlFor="provider-model" className="text-[11px] font-semibold text-slate-300">
+                      Model Name
                     </label>
                     <input
-                      id="provider-endpoint"
+                      id="provider-model"
                       type="text"
-                      value={providerDraft.endpoint ?? ''}
-                      onChange={(e) => handleProviderChange({ endpoint: e.target.value })}
-                      placeholder="http://localhost:11434"
+                      value={providerDraft.model ?? ''}
+                      onChange={(e) => handleProviderChange({ model: e.target.value })}
+                      placeholder={DEFAULT_MODELS[providerDraft.mode]}
                       className="w-full rounded-xl bg-slate-950/80 border border-white/10 px-3 py-1.5 text-xs outline-none focus:border-cyan-400/60"
                     />
                   </div>
-                ) : (
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="provider-apikey"
-                      className="text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1"
-                    >
-                      <KeyRound size={11} className="text-amber-300" />
-                      API Key (Local Browser Only)
-                    </label>
-                    <input
-                      id="provider-apikey"
-                      type="password"
-                      value={providerDraft.apiKey ?? ''}
-                      onChange={(e) => handleProviderChange({ apiKey: e.target.value })}
-                      placeholder="Paste your key..."
-                      className="w-full rounded-xl bg-slate-950/80 border border-white/10 px-3 py-1.5 text-xs outline-none focus:border-cyan-400/60"
-                    />
-                  </div>
-                )}
+
+                  {providerDraft.mode === 'pollinations' ? (
+                    <div className="space-y-1 flex flex-col justify-end">
+                      <div className="rounded-xl bg-emerald-400/12 border border-emerald-400/30 px-3 py-2 text-[11px] font-semibold text-emerald-200 flex items-center gap-1.5">
+                        <ShieldCheck size={14} className="shrink-0" />
+                        No API key needed — free open endpoint
+                      </div>
+                    </div>
+                  ) : providerDraft.mode === 'ollama' ? (
+                    <div className="space-y-1">
+                      <label htmlFor="provider-endpoint" className="text-[11px] font-semibold text-slate-300">
+                        Ollama Endpoint
+                      </label>
+                      <input
+                        id="provider-endpoint"
+                        type="text"
+                        value={providerDraft.endpoint ?? ''}
+                        onChange={(e) => handleProviderChange({ endpoint: e.target.value })}
+                        placeholder="http://localhost:11434"
+                        className="w-full rounded-xl bg-slate-950/80 border border-white/10 px-3 py-1.5 text-xs outline-none focus:border-cyan-400/60"
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="provider-apikey"
+                          className="text-[11px] font-semibold text-slate-300 inline-flex items-center gap-1"
+                        >
+                          <KeyRound size={11} className="text-amber-300" />
+                          API Key (Local Browser Only)
+                        </label>
+                        {hasEnvApiKeyForMode(providerDraft.mode) && !providerDraft.apiKey?.trim() && (
+                          <span className="text-[10px] font-bold text-emerald-300">.env.local active</span>
+                        )}
+                      </div>
+                      <input
+                        id="provider-apikey"
+                        type="password"
+                        value={providerDraft.apiKey ?? ''}
+                        onChange={(e) => handleProviderChange({ apiKey: e.target.value })}
+                        placeholder={
+                          hasEnvApiKeyForMode(providerDraft.mode)
+                            ? 'Using .env.local key (paste to override)...'
+                            : 'Paste your key...'
+                        }
+                        className="w-full rounded-xl bg-slate-950/80 border border-white/10 px-3 py-1.5 text-xs outline-none focus:border-cyan-400/60"
+                      />
+                      {SETTINGS_KEY_LINKS[providerDraft.mode] && (
+                        <a
+                          href={SETTINGS_KEY_LINKS[providerDraft.mode]!.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 hover:underline pt-0.5"
+                        >
+                          {SETTINGS_KEY_LINKS[providerDraft.mode]!.label}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </section>
