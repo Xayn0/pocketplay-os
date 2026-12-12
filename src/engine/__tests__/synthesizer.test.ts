@@ -106,6 +106,14 @@ function fakeAudioContext() {
   };
 }
 
+/** The parts of the JSDOM window this harness patches before toy scripts run. */
+interface PatchableWindow {
+  HTMLCanvasElement: { prototype: Record<string, unknown> };
+  HTMLElement: { prototype: Record<string, unknown> };
+  AudioContext: unknown;
+  PocketPlay?: unknown;
+}
+
 /** Executes a toy document in an isolated JSDOM window and exercises its UI. */
 async function runToy(html: string, opts: { bridge?: boolean } = {}): Promise<DomRun> {
   const modName = 'jsdom';
@@ -123,7 +131,7 @@ async function runToy(html: string, opts: { bridge?: boolean } = {}): Promise<Do
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     virtualConsole: vc,
-    beforeParse(win: Record<string, any>) {
+    beforeParse(win: PatchableWindow) {
       win.HTMLCanvasElement.prototype.getContext = function () {
         return stubCanvasContext();
       };

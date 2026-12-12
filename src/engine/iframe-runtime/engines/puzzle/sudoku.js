@@ -91,7 +91,7 @@ if (subject === 'sudoku') {
     for (var i = 0; i < 81; i++) if (grid[i]) counts[grid[i]]++;
     var sr = Math.floor(sel / 9), sc = sel % 9, sVal = grid[sel];
     var sBr = Math.floor(sr / 3), sBc = Math.floor(sc / 3);
-    for (var i = 0; i < 81; i++) {
+    for (i = 0; i < 81; i++) {
       var r = Math.floor(i / 9), c = i % 9, cell = cells[i];
       var v = grid[i];
       var peer = r === sr || c === sc || (Math.floor(r / 3) === sBr && Math.floor(c / 3) === sBc);

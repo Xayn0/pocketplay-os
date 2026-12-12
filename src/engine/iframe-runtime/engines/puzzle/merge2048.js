@@ -59,7 +59,7 @@ if (subject === '2048') {
         if (vals[j] === vals[j + 1]) { vals[j] *= 2; score += vals[j]; vals.splice(j + 1, 1); }
       }
       while (vals.length < 4) vals.push(0);
-      for (var k = 0; k < 4; k++) {
+      for (k = 0; k < 4; k++) {
         if (b2048[idxs[k]] !== vals[k]) moved = true;
         b2048[idxs[k]] = vals[k];
       }
