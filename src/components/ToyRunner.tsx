@@ -139,32 +139,32 @@ export function ToyRunner({
       className="fixed inset-0 z-30 flex flex-col bg-slate-950 text-slate-100 overflow-hidden"
     >
       {/* Top OS Runner Toolbar */}
-      <header className="pt-safe px-2.5 sm:px-3.5 pb-2 bg-slate-950/92 border-b border-white/10 shrink-0">
-        <div className="flex items-center justify-between gap-2">
+      <header className="pt-safe px-2 sm:px-3.5 pb-2 bg-slate-950/92 border-b border-white/10 shrink-0">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
           {/* Left: Home + App Identity */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               data-testid="runner-home-btn"
               onClick={onGoHome}
               title="Back to PocketPlay OS Home"
               aria-label="Back to Home"
-              className="h-9 px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold shrink-0 transition cursor-pointer"
+              className="h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold shrink-0 transition cursor-pointer"
             >
-              <Home size={15} className="text-cyan-400" />
+              <Home size={14} className="text-cyan-400" />
               <span className="hidden sm:inline">Home</span>
             </button>
 
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <span
-                className="h-7 w-7 rounded-lg flex items-center justify-center text-white shrink-0"
+                className="h-6 w-6 sm:h-7 sm:w-7 rounded-lg flex items-center justify-center text-white shrink-0"
                 style={{
                   background: `linear-gradient(135deg, ${app.customization.palette.primary}, ${app.customization.palette.secondary})`,
                 }}
               >
-                <ToyIcon icon={app.customization.icon} size={15} />
+                <ToyIcon icon={app.customization.icon} size={14} />
               </span>
-              <span className="text-sm font-bold truncate">{app.customization.title}</span>
+              <span className="text-xs sm:text-sm font-bold truncate">{app.customization.title}</span>
               <span className="px-1.5 py-0.5 rounded-md bg-cyan-400/15 text-cyan-300 border border-cyan-400/30 font-mono text-[10px] font-bold shrink-0">
                 v{app.currentVersion}
               </span>
@@ -179,7 +179,7 @@ export function ToyRunner({
               onClick={onOpenCustomize}
               title="Customize theme, layout & modes"
               aria-label="Customize"
-              className="h-9 px-2 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer"
+              className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer"
             >
               <Sliders size={14} className="text-violet-300" />
               <span className="hidden md:inline">Customize</span>
@@ -191,7 +191,7 @@ export function ToyRunner({
               onClick={() => setEvolveOpen((prev) => !prev)}
               title="Evolve this toy with natural language"
               aria-label="Evolve"
-              className={`h-9 px-2 sm:px-2.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${
+              className={`h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${
                 evolveOpen
                   ? 'bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 border-transparent shadow'
                   : 'bg-white/8 hover:bg-white/15 text-slate-100 border-white/10'
@@ -207,7 +207,7 @@ export function ToyRunner({
               onClick={onOpenTimeMachine}
               title="Time Machine version history"
               aria-label="Time Machine"
-              className="h-9 px-2 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer"
+              className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer"
             >
               <History size={14} className="text-emerald-300" />
               <span className="hidden lg:inline">History</span>
@@ -219,7 +219,7 @@ export function ToyRunner({
               onClick={onOpenInspector}
               title="Inspect source, skills & export"
               aria-label="Inspector"
-              className="h-9 w-9 sm:w-auto sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer"
+              className="h-8 w-8 sm:h-9 sm:w-auto sm:px-2.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer"
             >
               <Code2 size={14} className="text-sky-300" />
               <span className="hidden lg:inline">Inspect</span>
@@ -230,7 +230,7 @@ export function ToyRunner({
               onClick={handleCopy}
               title="Copy #remix share URL"
               aria-label="Copy Remix Link"
-              className="h-9 w-9 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center transition cursor-pointer"
+              className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 flex items-center justify-center transition cursor-pointer"
             >
               {copiedRemix ? <Check size={14} className="text-emerald-400" /> : <Share2 size={14} className="text-cyan-300" />}
             </button>
@@ -241,7 +241,7 @@ export function ToyRunner({
               onClick={onOpenReport}
               title="Report content or bug"
               aria-label="Report"
-              className="h-9 w-9 rounded-xl bg-white/8 hover:bg-rose-500/20 border border-white/10 flex items-center justify-center text-slate-300 hover:text-rose-300 transition cursor-pointer"
+              className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-white/8 hover:bg-rose-500/20 border border-white/10 flex items-center justify-center text-slate-300 hover:text-rose-300 transition cursor-pointer"
             >
               <Flag size={14} />
             </button>
