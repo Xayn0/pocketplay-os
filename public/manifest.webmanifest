@@ -1,0 +1,20 @@
+{
+  "name": "PocketPlay OS",
+  "short_name": "PocketPlay",
+  "description": "Personal AI Toy & Mini-App OS — create, customize, evolve, and play sandboxed mini-apps 100% offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d1a",
+  "theme_color": "#090d1a",
+  "categories": ["games", "entertainment", "utilities", "education"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
