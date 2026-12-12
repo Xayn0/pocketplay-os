@@ -24,6 +24,7 @@ import {
   loadApps,
   loadPreferences,
   loadProviderConfig,
+  migrateLegacyProviderIfNeeded,
   resetVault,
   rollbackAppVersion,
   saveApp,
@@ -73,6 +74,7 @@ const STARTER_BLUEPRINTS: Record<string, ToyBlueprint> = {
 };
 
 const EXPLICIT_ARCHETYPE_PATTERNS: Array<{ archetype: ToyArchetype; re: RegExp }> = [
+  { archetype: 'puzzle', re: /\b(?:s[ou]dok[ou]|2048|minesweeper|memory match)\b/i },
   { archetype: 'timer', re: /\b(?:pomodoro|stopwatch|countdown timer|habit tracker)\b/i },
   { archetype: 'study', re: /\b(?:flashcards?|study deck|vocab quiz|trivia quiz)\b/i },
   { archetype: 'art', re: /\b(?:mandala painter|pixel art|kaleidoscope|drawing app|paint studio)\b/i },
@@ -127,23 +129,26 @@ function hydrateInitialVault(): { apps: ToyApp[]; prefs: OsPreferences } {
   if (!prefs.initialized && apps.length === 0) {
     apps = createDefaultStarterToys();
     saveApps(apps);
-    prefs = savePreferences({ initialized: true, studiosMigratedV2: true });
-  } else if (!prefs.studiosMigratedV2) {
-    // Non-destructive v2.0 migration: add the 3 Flagship AI Studios to existing vaults
-    // without touching or removing any user-created toys.
-    const studios = createFlagshipStudioApps();
-    const existingIds = new Set(apps.map((a) => a.id));
-    const missingStudios = studios.filter((s) => !existingIds.has(s.id));
-    if (missingStudios.length > 0) {
-      const flapIdx = apps.findIndex((a) => a.isDefaultGame || a.slug === 'flapsling');
-      if (flapIdx >= 0) {
-        apps = [...apps.slice(0, flapIdx + 1), ...missingStudios, ...apps.slice(flapIdx + 1)];
-      } else {
-        apps = [...missingStudios, ...apps];
+    prefs = savePreferences({ initialized: true, studiosMigratedV2: true, providerMigratedV2: true });
+  } else {
+    if (!prefs.studiosMigratedV2) {
+      // Non-destructive v2.0 migration: add the 3 Flagship AI Studios to existing vaults
+      // without touching or removing any user-created toys.
+      const studios = createFlagshipStudioApps();
+      const existingIds = new Set(apps.map((a) => a.id));
+      const missingStudios = studios.filter((s) => !existingIds.has(s.id));
+      if (missingStudios.length > 0) {
+        const flapIdx = apps.findIndex((a) => a.isDefaultGame || a.slug === 'flapsling');
+        if (flapIdx >= 0) {
+          apps = [...apps.slice(0, flapIdx + 1), ...missingStudios, ...apps.slice(flapIdx + 1)];
+        } else {
+          apps = [...missingStudios, ...apps];
+        }
+        saveApps(apps);
       }
-      saveApps(apps);
+      prefs = savePreferences({ studiosMigratedV2: true });
     }
-    prefs = savePreferences({ studiosMigratedV2: true });
+    prefs = migrateLegacyProviderIfNeeded(prefs);
   }
   return { apps, prefs };
 }
@@ -379,7 +384,12 @@ export function App() {
         }
 
         // Standard synthesized evolution path (or starter switching archetype)
-        const evolved = await evolveToy(app, prompt, { provider, onProgress, signal });
+        const evolved = await evolveToy(app, prompt, {
+          provider,
+          allowOfflineFallback: false,
+          onProgress,
+          signal,
+        });
         if (signal?.aborted) return { ok: false, error: 'Evolution cancelled.' };
         const latest = getActiveVersion(evolved);
         if (!latest) return { ok: false, error: 'Evolution produced no version.' };
@@ -458,7 +468,7 @@ export function App() {
 
   const handleCleanSlate = useCallback(() => {
     resetVault();
-    const prefs = savePreferences({ initialized: true, studiosMigratedV2: true });
+    const prefs = savePreferences({ initialized: true, studiosMigratedV2: true, providerMigratedV2: true });
     setPreferences(prefs);
     setApps([]);
     setRunningAppId(null);
@@ -477,7 +487,7 @@ export function App() {
     const customApps = current.filter((a) => !starterIds.has(a.id));
     const merged = [...starters, ...customApps];
     saveApps(merged);
-    const prefs = savePreferences({ initialized: true, studiosMigratedV2: true });
+    const prefs = savePreferences({ initialized: true, studiosMigratedV2: true, providerMigratedV2: true });
     setPreferences(prefs);
     setApps(merged);
     setSettingsOpen(false);

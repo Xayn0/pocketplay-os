@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import App from '../../App';
@@ -256,12 +256,13 @@ describe('PocketPlay OS UI', () => {
     expect(screen.getAllByTestId('toy-card')).toHaveLength(5);
   });
 
-  it('shows all 7 AI engines in Creator Studio & Settings with inline API key drawer', () => {
+  it('shows all 8 AI engines in Creator Studio & Settings with inline API key drawer', () => {
     render(<App />);
 
     fireEvent.click(screen.getByTestId('btn-create-toy'));
     expect(screen.getByTestId('creator-engine-bar')).toBeInTheDocument();
     expect(screen.getByTestId('engine-chip-pollinations')).toBeInTheDocument();
+    expect(screen.getByTestId('engine-chip-puter')).toBeInTheDocument();
     expect(screen.getByTestId('engine-chip-openrouter')).toBeInTheDocument();
     expect(screen.getByTestId('engine-chip-gemini')).toBeInTheDocument();
     expect(screen.getByTestId('engine-chip-claude')).toBeInTheDocument();
@@ -277,14 +278,59 @@ describe('PocketPlay OS UI', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Close Creator Studio/i }));
 
-    // Settings displays all 7 providers cleanly
+    // Settings displays all 8 providers cleanly
     fireEvent.click(screen.getByTestId('btn-settings'));
     expect(screen.getByTestId('settings-provider-pollinations')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-provider-puter')).toBeInTheDocument();
     expect(screen.getByTestId('settings-provider-openrouter')).toBeInTheDocument();
     expect(screen.getByTestId('settings-provider-gemini')).toBeInTheDocument();
     expect(screen.getByTestId('settings-provider-claude')).toBeInTheDocument();
     expect(screen.getByTestId('settings-provider-openai')).toBeInTheDocument();
     expect(screen.getByTestId('settings-provider-ollama')).toBeInTheDocument();
     expect(screen.getByTestId('settings-provider-builtin-smart')).toBeInTheDocument();
+  });
+
+  it('builds a real Sudoku 9x9 puzzle for "sodoku game" and surfaces remote AI failures instead of adding duplicate fallback apps', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: 402,
+          error: { code: 'FREE_LIMIT', message: 'Free limit reached: 1 reply every 45 seconds per IP. Retry after 15s' },
+        }),
+        { status: 402 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      render(<App />);
+      expect(screen.getAllByTestId('toy-card')).toHaveLength(8);
+
+      fireEvent.click(screen.getByTestId('btn-create-toy'));
+      fireEvent.click(screen.getByTestId('engine-chip-pollinations'));
+      fireEvent.change(screen.getByTestId('creator-prompt-input'), {
+        target: { value: 'sodoku game' },
+      });
+      fireEvent.click(screen.getByTestId('creator-submit-btn'));
+
+      const banner = await screen.findByTestId('creator-error-banner', {}, { timeout: 5000 });
+      expect(banner).toHaveTextContent(/Retry after 15s/i);
+      expect(screen.getByTestId('creator-retry-btn')).toBeInTheDocument();
+      expect(screen.getByTestId('creator-switch-puter-btn')).toBeInTheDocument();
+      const offlineBtn = screen.getByTestId('creator-fallback-offline-btn');
+      expect(offlineBtn).toHaveTextContent(/Sudoku/i);
+
+      // Nothing extra was silently created or added to the Home Screen before user consent.
+      expect(screen.getAllByTestId('toy-card')).toHaveLength(8);
+
+      // Explicitly choosing the offline template builds the requested Sudoku 9x9 (NOT Neon Dodger).
+      fireEvent.click(offlineBtn);
+      const iframe = await screen.findByTestId('toy-runner-iframe', {}, { timeout: 5000 });
+      const srcDoc = iframe.getAttribute('srcdoc') ?? '';
+      expect(srcDoc).toContain('data-archetype="puzzle"');
+      expect(srcDoc).toContain('data-subject="sudoku"');
+      expect(srcDoc).not.toContain('Dodge Rush');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
