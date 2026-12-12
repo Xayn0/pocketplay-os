@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Cpu, Layout, Palette, ShieldCheck, Sparkles, User, Wand2, X, AlertTriangle } from 'lucide-react';
 import {
   PRESET_PALETTES,
@@ -50,6 +50,16 @@ export function CreatorStudio({
   const [building, setBuilding] = useState(false);
   const [progress, setProgress] = useState<BuildProgressEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Cancel any in-flight synthesis when the studio unmounts.
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const handleClose = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    onClose();
+  };
 
   const liveRoute = useMemo(
     () => routeSkills(prompt.trim() || 'Flappy Bird × Angry Birds arcade game'),
@@ -75,6 +85,10 @@ export function CreatorStudio({
     e?.preventDefault();
     if (building) return;
     const cleanPrompt = prompt.trim() || PROMPT_IDEAS[0].prompt;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const { signal } = controller;
     setBuilding(true);
     setError(null);
     setProgress({
@@ -103,8 +117,12 @@ export function CreatorStudio({
           buttonLayout,
           ...(creatorName.trim() ? { creatorName: creatorName.trim() } : {}),
         },
-        onProgress: (ev) => setProgress(ev),
+        onProgress: (ev) => {
+          if (!signal.aborted) setProgress(ev);
+        },
+        signal,
       });
+      if (signal.aborted) return;
 
       const currentVersion =
         app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1];
@@ -123,8 +141,10 @@ export function CreatorStudio({
         currentVersion.verificationScore = verified.report.score;
       }
 
+      abortRef.current = null;
       onCreated(app);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err instanceof Error ? err.message : 'Failed to synthesize toy.');
       setBuilding(false);
     }
@@ -156,7 +176,7 @@ export function CreatorStudio({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close Creator Studio"
             className="h-9 w-9 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center transition cursor-pointer"
           >

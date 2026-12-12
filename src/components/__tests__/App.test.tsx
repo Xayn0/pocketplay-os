@@ -158,4 +158,31 @@ describe('PocketPlay OS UI', () => {
     fireEvent.click(screen.getByTestId('runner-home-btn'));
     expect(within(screen.getByTestId('os-home-screen')).getByTestId('badge-ai-made')).toHaveTextContent('AI-Made');
   });
+
+  it('remounts the clean srcdoc when a toy navigates its frame, then halts repeat offenders', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId('toy-icon-flapsling'));
+    const first = await screen.findByTestId('toy-runner-iframe');
+    expect(first.getAttribute('sandbox')).toBe('allow-scripts allow-forms allow-pointer-lock');
+
+    // jsdom fires the frame's own srcdoc load on mount; any further load means the toy navigated.
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    fireEvent.load(first);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Blocked unexpected navigation inside toy sandbox.');
+    await waitFor(() => expect(screen.getByTestId('toy-runner-iframe')).not.toBe(first));
+    expect(screen.getByTestId('toy-runner-iframe').getAttribute('srcdoc') ?? '').toContain('window.PocketPlay');
+
+    // Three more escapes exhaust the reset budget and the toy is stopped.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const frame = screen.getByTestId('toy-runner-iframe');
+      const before = frame.getAttribute('srcdoc');
+      fireEvent.load(frame);
+      await waitFor(() => {
+        const now = screen.getByTestId('toy-runner-iframe');
+        expect(now !== frame || now.getAttribute('srcdoc') !== before).toBe(true);
+      });
+    }
+    expect(screen.getByRole('alert')).toHaveTextContent('Toy stopped');
+    expect(screen.getByTestId('toy-runner-iframe').getAttribute('srcdoc') ?? '').not.toContain('window.PocketPlay');
+  });
 });

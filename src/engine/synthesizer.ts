@@ -73,11 +73,15 @@ export interface SynthesizeRequest {
   customization?: Partial<ToyCustomization>;
   provider?: ProviderConfig;
   onProgress?: (e: BuildProgressEvent) => void;
+  /** Cancels the build; the promise then rejects with an `AbortError`. */
+  signal?: AbortSignal;
 }
 
 export interface EvolveOptions {
   provider?: ProviderConfig;
   onProgress?: (e: BuildProgressEvent) => void;
+  /** Cancels the evolution; the promise then rejects with an `AbortError`. */
+  signal?: AbortSignal;
 }
 
 // ---------------------------------------------------------------------------
@@ -891,6 +895,16 @@ function makeEmitter(onProgress?: (e: BuildProgressEvent) => void): Emit {
   };
 }
 
+function abortError(): Error {
+  const err = new Error('The operation was aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw abortError();
+}
+
 interface GeneratedHtml {
   html: string;
   report: VerificationReport;
@@ -908,12 +922,14 @@ async function generateHtml(
   provider: ProviderConfig | undefined,
   emit: Emit,
   existingHtml?: string,
+  signal?: AbortSignal,
 ): Promise<GeneratedHtml> {
   const notes: string[] = [];
   if (isRemoteProvider(provider)) {
     await emit('synthesize', `Asking ${provider.mode} to write the toy`, 0.45, { detail: provider.model, skills });
     try {
-      const res = await generateWithProvider(provider, { prompt, skills, customization, capabilities, existingHtml });
+      const res = await generateWithProvider(provider, { prompt, skills, customization, capabilities, existingHtml, signal });
+      throwIfAborted(signal);
       await emit('lint', 'Linting model output', 0.7);
       const report = verifyToyHtml(embedBlueprint(res.html, bp));
       if (!report.passed) throw new Error(`model output failed verification (${report.errors.join('; ')})`);
@@ -921,6 +937,8 @@ async function generateHtml(
       const { html, ...rest } = report;
       return { html, report: rest, notes, usedProvider: true };
     } catch (err) {
+      // A cancelled build must not silently fall back to the built-in engine.
+      throwIfAborted(signal);
       const msg = err instanceof Error ? err.message : String(err);
       notes.push(`Provider ${provider.mode} unavailable, used builtin-smart instead (${msg}).`);
       await emit('synthesize', 'Provider unavailable — switching to the built-in engine', 0.5, { detail: msg, skills });
@@ -956,7 +974,11 @@ export async function synthesizeToy(request: SynthesizeRequest): Promise<ToyApp>
     const id = makeId();
     const slug = `${slugify(customization.title)}-${id.slice(-4)}`;
     const capabilities = capabilitiesFor(route.skills);
-    const gen = await generateHtml(bp, customization, slug, route.skills, capabilities, prompt, request.provider, emit);
+    throwIfAborted(request.signal);
+    const gen = await generateHtml(
+      bp, customization, slug, route.skills, capabilities, prompt, request.provider, emit, undefined, request.signal,
+    );
+    throwIfAborted(request.signal);
 
     await emit('verify', gen.report.passed ? `Verified · score ${gen.report.score}` : 'Verification warnings', 0.84, {
       detail: [...gen.report.errors, ...gen.report.warnings].join('; ') || undefined,
@@ -986,9 +1008,11 @@ export async function synthesizeToy(request: SynthesizeRequest): Promise<ToyApp>
       capabilities,
       versions: [version],
     };
+    throwIfAborted(request.signal);
     await emit('complete', `${customization.title} is ready`, 1, { skills: route.skills });
     return app;
   } catch (err) {
+    if (request.signal?.aborted) throw err;
     await emit('error', 'Build failed', 1, { detail: err instanceof Error ? err.message : String(err) });
     throw err;
   }
@@ -1144,10 +1168,12 @@ export async function evolveToy(app: ToyApp, evolutionPrompt: string, options: E
 
     const capabilities = capabilitiesFor(skills);
     const providerPrompt = `${app.description}\n\nChange request: ${prompt}`;
+    throwIfAborted(options.signal);
     const gen = await generateHtml(
       plan.blueprint, plan.customization, app.slug, skills, capabilities, providerPrompt, options.provider, emit,
-      latest?.html,
+      latest?.html, options.signal,
     );
+    throwIfAborted(options.signal);
 
     await emit('verify', gen.report.passed ? `Verified · score ${gen.report.score}` : 'Verification warnings', 0.84, {
       detail: [...gen.report.errors, ...gen.report.warnings].join('; ') || undefined,
@@ -1179,9 +1205,11 @@ export async function evolveToy(app: ToyApp, evolutionPrompt: string, options: E
       capabilities,
       versions: [...app.versions, version],
     };
+    throwIfAborted(options.signal);
     await emit('complete', `${plan.customization.title} v${nextVersion} is ready`, 1, { skills });
     return next;
   } catch (err) {
+    if (options.signal?.aborted) throw err;
     await emit('error', 'Evolution failed', 1, { detail: err instanceof Error ? err.message : String(err) });
     throw err;
   }

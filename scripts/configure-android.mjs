@@ -102,6 +102,7 @@ edit(manifestPath, 'AndroidManifest.xml', (xml) => {
   out = setTagAttribute(out, 'application', 'android:usesCleartextTraffic', 'false');
   out = setTagAttribute(out, 'application', 'android:resizeableActivity', 'true');
   out = setTagAttribute(out, 'application', 'android:allowBackup', 'false');
+  out = setTagAttribute(out, 'application', 'android:networkSecurityConfig', '@xml/network_security_config');
   // Activities must not opt out of resizing or lock orientation.
   out = out.replace(/\s+android:screenOrientation="[^"]*"/g, '');
   out = out.replace(/\s+android:resizeableActivity="false"/g, ' android:resizeableActivity="true"');
@@ -123,6 +124,24 @@ edit(manifestPath, 'AndroidManifest.xml', (xml) => {
   }
   return out;
 });
+
+// 3b. Network security: HTTPS everywhere, cleartext only to the on-device Ollama
+//     endpoint (localhost / 127.0.0.1). Referenced from <application> above.
+const NETWORK_SECURITY_CONFIG = `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>
+`;
+if (existsSync(resDir)) {
+  const written = writeIfChanged(join(resDir, 'xml/network_security_config.xml'), NETWORK_SECURITY_CONFIG);
+  log(`network_security_config.xml: ${written ? 'updated' : 'already up to date'}`);
+} else {
+  warn('network_security_config.xml: res/ directory missing, skipping');
+}
 
 // 4. Launcher icons: prefer the pre-rendered PNGs (public/icon-512.png, public/icon-192.png);
 //    fall back to ImageMagick + public/icon.svg only when no valid PNG exists.
