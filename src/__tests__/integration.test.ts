@@ -25,9 +25,9 @@ describe('PocketPlay OS Cross-Module Integration', () => {
     resetVault();
   });
 
-  it('validates all 5 starter toys through runtime verifier and sandbox wrapper', () => {
+  it('validates all 8 starter toys and flagship studios through runtime verifier and sandbox wrapper', () => {
     const starters = createDefaultStarterToys();
-    expect(starters).toHaveLength(5);
+    expect(starters).toHaveLength(8);
 
     for (const starter of starters) {
       const current = starter.versions.find((v) => v.version === starter.currentVersion)!;

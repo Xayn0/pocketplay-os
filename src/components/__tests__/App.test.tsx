@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import App from '../../App';
+import { saveApps, savePreferences } from '../../runtime';
+import { createFlapSlingApp } from '../../starters';
 
 describe('PocketPlay OS UI', () => {
   beforeEach(() => {
@@ -10,18 +12,25 @@ describe('PocketPlay OS UI', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('hydrates the 5 default starter toys on first launch', () => {
+  it('hydrates FlapSling, 3 Flagship AI Studios, and 4 starter toys on first launch', () => {
     render(<App />);
 
     expect(screen.getByTestId('os-home-screen')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-flapsling')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-mujoco-rl-3d')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-evobot-studio')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-neural-lab-studio')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-chaos-pendulum-lab')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-beatbox-16')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-mini-evobot')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-gravity-wells')).toBeInTheDocument();
 
+    expect(screen.getByTestId('badge-studio-mujoco-rl-3d')).toHaveTextContent('Flagship 3D');
+    expect(screen.getByTestId('badge-studio-evobot-studio')).toHaveTextContent('2D Robotics');
+    expect(screen.getByTestId('badge-studio-neural-lab-studio')).toHaveTextContent('6 AI Labs');
+
     const cards = screen.getAllByTestId('toy-card');
-    expect(cards).toHaveLength(5);
+    expect(cards).toHaveLength(8);
     expect(cards[0]).toHaveAttribute('data-app-slug', 'flapsling');
     expect(cards[0]).toHaveAttribute('data-app-title', 'FlapSling');
   });
@@ -89,7 +98,7 @@ describe('PocketPlay OS UI', () => {
   it('supports Clean Slate wipe in Settings and Restore Starters on the empty home screen', () => {
     render(<App />);
 
-    expect(screen.getAllByTestId('toy-card')).toHaveLength(5);
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(8);
 
     fireEvent.click(screen.getByTestId('btn-settings'));
     fireEvent.click(screen.getByTestId('btn-clean-slate'));
@@ -99,20 +108,21 @@ describe('PocketPlay OS UI', () => {
     expect(restoreBtn).toBeInTheDocument();
 
     fireEvent.click(restoreBtn);
-    expect(screen.getAllByTestId('toy-card')).toHaveLength(5);
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(8);
     expect(screen.getByTestId('toy-icon-flapsling')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-mujoco-rl-3d')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-gravity-wells')).toBeInTheDocument();
   });
 
   it('deletes a toy cleanly via the tile quick menu btn-delete-toy', () => {
     render(<App />);
 
-    expect(screen.getAllByTestId('toy-card')).toHaveLength(5);
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(8);
 
     fireEvent.click(screen.getByTestId('toy-menu-beatbox-16'));
     fireEvent.click(screen.getByTestId('btn-delete-toy'));
 
-    expect(screen.getAllByTestId('toy-card')).toHaveLength(4);
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(7);
     expect(screen.queryByTestId('toy-icon-beatbox-16')).not.toBeInTheDocument();
   });
 
@@ -184,5 +194,97 @@ describe('PocketPlay OS UI', () => {
     }
     expect(screen.getByRole('alert')).toHaveTextContent('Toy stopped');
     expect(screen.getByTestId('toy-runner-iframe').getAttribute('srcdoc') ?? '').not.toContain('window.PocketPlay');
+  });
+
+  it('launches embedded Flagship AI Studios in live src iframe with Open Full Tab link while keeping custom toys strictly sandboxed', async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('toy-icon-mujoco-rl-3d'));
+    const studioFrame = await screen.findByTestId('toy-runner-iframe');
+    expect(studioFrame).toHaveAttribute('src', 'https://xayn0.github.io/mujoco-rl-3d/');
+    expect(studioFrame).toHaveAttribute('data-hosted-studio', 'true');
+    expect(studioFrame.getAttribute('sandbox')).toBeNull();
+    expect(studioFrame.getAttribute('srcdoc')).toBeNull();
+
+    const fullTabLink = screen.getByTestId('hosted-open-tab-link');
+    expect(fullTabLink).toHaveAttribute('href', 'https://xayn0.github.io/mujoco-rl-3d/');
+    expect(fullTabLink).toHaveTextContent('Open Full Tab');
+
+    fireEvent.click(screen.getByTestId('runner-home-btn'));
+
+    // Security check: a non-starter app with a spoofed hostedUrl MUST stay inside strict srcdoc sandbox!
+    const customSpoof = {
+      ...createFlapSlingApp(),
+      id: 'custom-spoof-1',
+      slug: 'custom-spoof',
+      isStarter: false,
+      isDefaultGame: false,
+      hostedUrl: 'https://xayn0.github.io/mujoco-rl-3d/',
+      customization: { ...createFlapSlingApp().customization, title: 'Spoof Toy' },
+    };
+    saveApps([customSpoof]);
+    savePreferences({ initialized: true, studiosMigratedV2: true });
+    cleanup();
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('toy-icon-custom-spoof'));
+    const spoofFrame = await screen.findByTestId('toy-runner-iframe');
+    expect(spoofFrame.getAttribute('src')).toBeNull();
+    expect(spoofFrame.getAttribute('sandbox')).toContain('allow-scripts');
+    expect(spoofFrame.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    expect(spoofFrame.getAttribute('srcdoc') ?? '').toContain('window.PocketPlay');
+  });
+
+  it('migrates existing v1 vaults non-destructively to add the 3 Flagship AI Studios without losing custom toys', () => {
+    const customToy = {
+      ...createFlapSlingApp(),
+      id: 'user-custom-1',
+      slug: 'my-custom-toy',
+      isStarter: false,
+      isDefaultGame: false,
+      customization: { ...createFlapSlingApp().customization, title: 'My Custom Toy' },
+    };
+    saveApps([createFlapSlingApp(), customToy]);
+    savePreferences({ initialized: true });
+
+    render(<App />);
+
+    expect(screen.getByTestId('toy-icon-my-custom-toy')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-mujoco-rl-3d')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-evobot-studio')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-neural-lab-studio')).toBeInTheDocument();
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(5);
+  });
+
+  it('shows all 7 AI engines in Creator Studio & Settings with inline API key drawer', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('btn-create-toy'));
+    expect(screen.getByTestId('creator-engine-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('engine-chip-pollinations')).toBeInTheDocument();
+    expect(screen.getByTestId('engine-chip-openrouter')).toBeInTheDocument();
+    expect(screen.getByTestId('engine-chip-gemini')).toBeInTheDocument();
+    expect(screen.getByTestId('engine-chip-claude')).toBeInTheDocument();
+    expect(screen.getByTestId('engine-chip-openai')).toBeInTheDocument();
+    expect(screen.getByTestId('engine-chip-ollama')).toBeInTheDocument();
+    expect(screen.getByTestId('engine-chip-builtin-smart')).toBeInTheDocument();
+
+    // Selecting OpenRouter opens the inline API key drawer with key link
+    fireEvent.click(screen.getByTestId('engine-chip-openrouter'));
+    expect(screen.getByTestId('creator-apikey-drawer')).toBeInTheDocument();
+    expect(screen.getByTestId('creator-apikey-input')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /openrouter\.ai\/keys/i })).toHaveAttribute('href', 'https://openrouter.ai/keys');
+
+    fireEvent.click(screen.getByRole('button', { name: /Close Creator Studio/i }));
+
+    // Settings displays all 7 providers cleanly
+    fireEvent.click(screen.getByTestId('btn-settings'));
+    expect(screen.getByTestId('settings-provider-pollinations')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-provider-openrouter')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-provider-gemini')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-provider-claude')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-provider-openai')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-provider-ollama')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-provider-builtin-smart')).toBeInTheDocument();
   });
 });
