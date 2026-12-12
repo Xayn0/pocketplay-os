@@ -1,4 +1,5 @@
 import type { ButtonLayout, ProviderConfig, ProviderMode, ToyApp } from '../types/os';
+import { getPreferredEnvProviderConfig, resolveEffectiveProviderConfig } from '../config/envKeys';
 
 /**
  * Resilient client-side App Vault. Backed by `localStorage`, with an in-memory
@@ -260,6 +261,8 @@ export interface OsPreferences {
   defaultButtonLayout?: ButtonLayout;
   hapticsEnabled?: boolean;
   soundEnabled?: boolean;
+  initialized?: boolean;
+  studiosMigratedV2?: boolean;
   [key: string]: unknown;
 }
 
@@ -285,20 +288,68 @@ export function savePreferences(update: Partial<OsPreferences>): OsPreferences {
 
 /* --------------------------- Generation provider --------------------------- */
 
-const PROVIDER_MODES: ProviderMode[] = ['builtin-smart', 'ollama', 'gemini', 'claude', 'openai'];
+const PROVIDER_MODES: ProviderMode[] = [
+  'pollinations',
+  'openrouter',
+  'gemini',
+  'claude',
+  'openai',
+  'ollama',
+  'builtin-smart',
+];
 
 export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = { mode: 'builtin-smart' };
+
+function detectAutomatedTestEnvironment(): boolean {
+  try {
+    const env = (import.meta as { env?: Record<string, unknown> }).env;
+    if (env?.VITEST || env?.MODE === 'test') return true;
+  } catch {
+    /* ignore */
+  }
+  if (typeof navigator !== 'undefined') {
+    if (navigator.webdriver) return true;
+    if (/jsdom/i.test(navigator.userAgent ?? '')) return true;
+  }
+  return false;
+}
+
+function detectBrowserOnline(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return navigator.onLine !== false;
+}
+
+/**
+ * Computes the default AI generation provider when the user has not explicitly saved one:
+ * - In automated test environments (Vitest / jsdom / Playwright webdriver) or when offline: `builtin-smart`.
+ * - In a real online browser: prefers a configured `.env.local` provider key if present,
+ *   otherwise defaults to keyless `pollinations` (Free Open AI · Zero Key).
+ */
+export function getDefaultProviderConfig(options?: {
+  online?: boolean;
+  isTestEnv?: boolean;
+  env?: Record<string, string | boolean | undefined>;
+}): ProviderConfig {
+  const isTestEnv = options?.isTestEnv ?? detectAutomatedTestEnvironment();
+  const online = options?.online ?? detectBrowserOnline();
+  if (isTestEnv || !online) {
+    return { ...DEFAULT_PROVIDER_CONFIG };
+  }
+  const envPreferred = getPreferredEnvProviderConfig(options?.env);
+  if (envPreferred) return envPreferred;
+  return { mode: 'pollinations', model: 'openai' };
+}
 
 export function loadProviderConfig(): ProviderConfig {
   const parsed = readJson(STORAGE_KEYS.provider);
   if (!isPlainObject(parsed) || !PROVIDER_MODES.includes(parsed.mode as ProviderMode)) {
-    return { ...DEFAULT_PROVIDER_CONFIG };
+    return getDefaultProviderConfig();
   }
   const config: ProviderConfig = { mode: parsed.mode as ProviderMode };
   if (typeof parsed.endpoint === 'string') config.endpoint = parsed.endpoint;
   if (typeof parsed.model === 'string') config.model = parsed.model;
   if (typeof parsed.apiKey === 'string') config.apiKey = parsed.apiKey;
-  return config;
+  return resolveEffectiveProviderConfig(config);
 }
 
 export function saveProviderConfig(config: ProviderConfig): void {

@@ -11,7 +11,8 @@ import {
   type ToyVersion,
   type VerificationReport,
 } from '../types/os';
-import { generateWithProvider, isRemoteProvider } from './providers';
+import { generateWithProvider, isRemoteProvider, PROVIDER_DISPLAY_NAMES } from './providers';
+import { resolveEffectiveProviderConfig } from '../config/envKeys';
 import {
   SKILL_REGISTRY,
   archetypeToCategory,
@@ -801,8 +802,9 @@ const FORBIDDEN: Array<[RegExp, string]> = [
   [/window\s*\.\s*top\b/, 'accesses window.top'],
   [/window\s*\.\s*parent\b/, 'accesses window.parent'],
   [/<script[^>]*\bsrc\s*=\s*["']?\s*(?:https?:)?\/\//i, 'loads an external script'],
-  [/<link[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\//i, 'loads an external stylesheet'],
 ];
+
+const EXTERNAL_LINK_TAG_RE = /<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?\/\/[^>]*>/gi;
 
 /**
  * Static security & runtime-readiness gate for any toy document (builtin or
@@ -827,6 +829,14 @@ export function verifyToyHtml(input: string): VerificationReport & { html: strin
     repairNotes.push('Inserted a mobile viewport meta tag.');
   }
   check('viewport', /<meta[^>]+name=["']viewport["']/i.test(html), 'mobile viewport meta tag', 'error');
+
+  // Auto-repair harmless external <link href> tags (e.g., Google Fonts CSS) into a warning.
+  const withoutExternalLinks = html.replace(EXTERNAL_LINK_TAG_RE, '');
+  if (withoutExternalLinks !== html) {
+    html = withoutExternalLinks;
+    repairNotes.push('Stripped external <link href> tag(s) for offline sandbox safety.');
+    check('external-link', false, 'stripped external <link href> stylesheet/font tag', 'warning');
+  }
 
   for (const [re, label] of FORBIDDEN) {
     const hit = re.test(html);
@@ -926,21 +936,64 @@ async function generateHtml(
 ): Promise<GeneratedHtml> {
   const notes: string[] = [];
   if (isRemoteProvider(provider)) {
-    await emit('synthesize', `Asking ${provider.mode} to write the toy`, 0.45, { detail: provider.model, skills });
+    const effectiveProvider = resolveEffectiveProviderConfig(provider);
+    const providerLabel = PROVIDER_DISPLAY_NAMES[effectiveProvider.mode];
+    await emit('synthesize', `Asking ${providerLabel} to write the toy`, 0.45, { detail: effectiveProvider.model, skills });
     try {
-      const res = await generateWithProvider(provider, { prompt, skills, customization, capabilities, existingHtml, signal });
+      const res = await generateWithProvider(effectiveProvider, {
+        prompt,
+        skills,
+        customization,
+        capabilities,
+        existingHtml,
+        signal,
+      });
       throwIfAborted(signal);
-      await emit('lint', 'Linting model output', 0.7);
-      const report = verifyToyHtml(embedBlueprint(res.html, bp));
-      if (!report.passed) throw new Error(`model output failed verification (${report.errors.join('; ')})`);
-      notes.push(res.notes, ...report.repairNotes);
+      await emit('lint', 'Linting model output', 0.68);
+      let report = verifyToyHtml(embedBlueprint(res.html, bp));
+      let finalNotes = res.notes;
+
+      // Give the remote LLM 1 targeted self-repair retry with exact verifier errors before falling back.
+      if (!report.passed) {
+        throwIfAborted(signal);
+        const firstErrors = [...report.errors];
+        await emit('synthesize', `Auto-repairing output with ${providerLabel}...`, 0.74, {
+          detail: firstErrors.join('; '),
+          skills,
+        });
+        try {
+          const repairedRes = await generateWithProvider(effectiveProvider, {
+            prompt,
+            skills,
+            customization,
+            capabilities,
+            existingHtml,
+            repairFeedback: { previousHtml: res.html, errors: firstErrors },
+            signal,
+          });
+          throwIfAborted(signal);
+          await emit('lint', 'Re-verifying repaired output', 0.79);
+          report = verifyToyHtml(embedBlueprint(repairedRes.html, bp));
+          if (!report.passed) {
+            throw new Error(`model output failed verification (${report.errors.join('; ')})`);
+          }
+          finalNotes = `${repairedRes.notes} (Passed after 1 self-repair retry.)`;
+        } catch (repairErr) {
+          throwIfAborted(signal);
+          const repairMsg = repairErr instanceof Error ? repairErr.message : String(repairErr);
+          if (/failed verification/.test(repairMsg)) throw repairErr;
+          throw new Error(`model output failed verification (${firstErrors.join('; ')}; retry failed: ${repairMsg})`);
+        }
+      }
+
+      notes.push(finalNotes, ...report.repairNotes);
       const { html, ...rest } = report;
       return { html, report: rest, notes, usedProvider: true };
     } catch (err) {
       // A cancelled build must not silently fall back to the built-in engine.
       throwIfAborted(signal);
       const msg = err instanceof Error ? err.message : String(err);
-      notes.push(`Provider ${provider.mode} unavailable, used builtin-smart instead (${msg}).`);
+      notes.push(`Built offline (Smart Synthesizer fallback: ${msg}). Provider ${effectiveProvider.mode} unavailable, used builtin-smart instead.`);
       await emit('synthesize', 'Provider unavailable — switching to the built-in engine', 0.5, { detail: msg, skills });
     }
   } else {

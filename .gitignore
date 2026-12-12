@@ -6,6 +6,8 @@ coverage/
 playwright-report/
 test-results/
 *.local
+.env.local
+.env.*.local
 
 # Android / Capacitor native build artifacts
 android/.gradle/

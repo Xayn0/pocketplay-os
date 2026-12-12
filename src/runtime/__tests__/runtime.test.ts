@@ -18,6 +18,7 @@ import {
   MAX_APP_VERSIONS,
   loadPreferences,
   loadProviderConfig,
+  getDefaultProviderConfig,
   removeAppStorageValue,
   resetVault,
   rollbackAppVersion,
@@ -415,7 +416,7 @@ describe('verifyAndRepairToy', () => {
     expect(report.checks.every((c) => c.passed)).toBe(true);
   });
 
-  it('blocks and strips external scripts and links', () => {
+  it('blocks and strips external scripts while auto-repairing external <link href> tags', () => {
     const dirty = CLEAN_HTML.replace(
       '</head>',
       '<script src="http://evil.example/x.js"></script><link rel="stylesheet" href="https://cdn.example/a.css"></head>',
@@ -423,10 +424,25 @@ describe('verifyAndRepairToy', () => {
     const { html, report } = verifyAndRepairToy(dirty);
     expect(report.passed).toBe(false);
     expect(report.errors.join(' ')).toMatch(/External <script src>/);
-    expect(report.errors.join(' ')).toMatch(/External <link href>/);
+    expect(report.warnings.join(' ')).toMatch(/External <link href>/);
+    expect(report.repairNotes.join(' ')).toMatch(/<link href>/);
     expect(html).not.toContain('evil.example');
     expect(html).not.toContain('cdn.example');
     expect(report.checks.find((c) => c.name === 'No External CDNs/Ads')?.passed).toBe(false);
+  });
+
+  it('auto-repairs harmless external <link href> (e.g. Google Fonts) into a warning without failing', () => {
+    const withGoogleFonts = CLEAN_HTML.replace(
+      '</head>',
+      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap"></head>',
+    );
+    const { html, report } = verifyAndRepairToy(withGoogleFonts);
+    expect(report.passed).toBe(true);
+    expect(report.errors).toEqual([]);
+    expect(report.autoRepaired).toBe(true);
+    expect(report.warnings.join(' ')).toMatch(/External <link href>/);
+    expect(report.repairNotes.join(' ')).toMatch(/<link href>/);
+    expect(html).not.toContain('fonts.googleapis.com');
   });
 
   it.each([
@@ -794,10 +810,34 @@ describe('storage vault', () => {
     expect(loadPreferences()).toMatchObject({ creatorName: 'Zed', wallpaper: 'solar-ember', viewMode: 'grid' });
 
     expect(loadProviderConfig()).toEqual({ mode: 'builtin-smart' });
+    saveProviderConfig({ mode: 'pollinations', model: 'openai' });
+    expect(loadProviderConfig()).toEqual({ mode: 'pollinations', model: 'openai' });
+    saveProviderConfig({ mode: 'openrouter', model: 'qwen/qwen3-coder:free', apiKey: 'sk-or-test' });
+    expect(loadProviderConfig()).toEqual({ mode: 'openrouter', model: 'qwen/qwen3-coder:free', apiKey: 'sk-or-test' });
     saveProviderConfig({ mode: 'ollama', endpoint: 'http://localhost:11434', model: 'llama3' });
     expect(loadProviderConfig()).toEqual({ mode: 'ollama', endpoint: 'http://localhost:11434', model: 'llama3' });
     localStorage.setItem('pocketplay:v1:provider', JSON.stringify({ mode: 'bogus' }));
     expect(loadProviderConfig()).toEqual({ mode: 'builtin-smart' });
+
+    // Real online browser default: pollinations when no env key; env key preferred when present; builtin-smart when offline.
+    expect(getDefaultProviderConfig({ online: true, isTestEnv: false, env: {} })).toEqual({
+      mode: 'pollinations',
+      model: 'openai',
+    });
+    expect(
+      getDefaultProviderConfig({
+        online: true,
+        isTestEnv: false,
+        env: { VITE_OPENROUTER_API_KEY: 'sk-or-env' },
+      }),
+    ).toEqual({
+      mode: 'openrouter',
+      apiKey: 'sk-or-env',
+      model: 'qwen/qwen3-coder:free',
+    });
+    expect(getDefaultProviderConfig({ online: false, isTestEnv: false, env: {} })).toEqual({
+      mode: 'builtin-smart',
+    });
   });
 
   it('resetVault wipes apps and app data but keeps preferences', () => {

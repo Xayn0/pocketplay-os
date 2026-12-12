@@ -37,7 +37,12 @@ export {
   isRemoteProvider,
   ProviderError,
   DEFAULT_MODELS,
+  MODEL_PRESETS,
+  PROVIDER_DISPLAY_NAMES,
+  POLLINATIONS_TIMEOUT_MS,
+  type ModelPreset,
   type ProviderErrorKind,
+  type ProviderRepairFeedback,
   type ProviderRequest,
   type ProviderResult,
 } from './providers';

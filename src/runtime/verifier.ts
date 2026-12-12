@@ -83,10 +83,9 @@ interface TagRule {
 const isExternalScript = (tag: StartTag): boolean => tag.name === 'script' && EXTERNAL_SRC_RE.test(tag.attrs);
 const isExternalLink = (tag: StartTag): boolean => tag.name === 'link' && EXTERNAL_HREF_RE.test(tag.attrs);
 
-/** Blocked outright: tags that load or send data off-device. */
+/** Blocked outright: tags that load executable code or send data off-device. */
 const NETWORK_TAG_RULES: TagRule[] = [
   { test: isExternalScript, message: 'External <script src> is not allowed (stripped)' },
-  { test: isExternalLink, message: 'External <link href> is not allowed (stripped)' },
   {
     test: (tag) => tag.name === 'form' && /\baction\s*=\s*["']?\s*(?:https?:)?\/\//i.test(tag.attrs),
     message: 'Forms posting to external servers are blocked',
@@ -315,16 +314,25 @@ export function verifyAndRepairToy(
   /* --- Network / ads / external resources --- */
   const externalFound: string[] = [];
   const startTags = collectStartTags(working);
+  const hadExternalScript = startTags.some(isExternalScript);
+  const hadExternalLink = startTags.some(isExternalLink);
   for (const rule of NETWORK_TAG_RULES) {
     if (startTags.some(rule.test)) externalFound.push(rule.message);
   }
   for (const rule of NETWORK_RULES) {
     if (rule.re.test(working)) externalFound.push(rule.message);
   }
-  // Strip external script/link tags so the returned HTML is safe even though the toy is rejected.
+  // Auto-repair harmless external <link href> tags (e.g. Google Fonts CSS) as warnings,
+  // while keeping external <script src> hard-blocked and stripped.
   const stripped = stripExternalTags(working, startTags);
   if (stripped !== working) {
-    repairNotes.push('Stripped external <script src>/<link href> tags');
+    if (hadExternalScript) {
+      repairNotes.push('Stripped external <script src> tags');
+    }
+    if (hadExternalLink) {
+      warnings.push('External <link href> (such as web fonts or external stylesheets) was stripped for offline sandbox safety');
+      repairNotes.push('Auto-repaired: stripped external <link href> tags for offline sandbox safety');
+    }
     working = stripped;
   }
   errors.push(...externalFound);
