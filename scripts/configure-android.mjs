@@ -124,22 +124,75 @@ edit(manifestPath, 'AndroidManifest.xml', (xml) => {
   return out;
 });
 
-// 4. Launcher icons from public/icon.svg (optional; needs ImageMagick)
-function generateIcons() {
+// 4. Launcher icons: prefer the pre-rendered PNGs (public/icon-512.png, public/icon-192.png);
+//    fall back to ImageMagick + public/icon.svg only when no valid PNG exists.
+const MIPMAP_DENSITIES = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
+const ICON_CANDIDATES = ['public/icon-512.png', 'public/icon-192.png'];
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Writes a file only when its content changes; returns true when written. */
+function writeIfChanged(file, content) {
+  mkdirSync(dirname(file), { recursive: true });
+  if (existsSync(file)) {
+    const next = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+    if (readFileSync(file).equals(next)) return false;
+  }
+  writeFileSync(file, content);
+  return true;
+}
+
+function findPngIcon() {
+  for (const candidate of ICON_CANDIDATES) {
+    const full = join(root, candidate);
+    if (!existsSync(full)) continue;
+    const bytes = readFileSync(full);
+    if (bytes.subarray(0, 8).equals(PNG_SIGNATURE)) return { path: candidate, bytes };
+    warn(`icons: ${candidate} is not a valid PNG, skipping`);
+  }
+  return null;
+}
+
+function installPngIcons(source) {
+  log(`icons: using ${source.path}`);
+  let changed = 0;
+  for (const density of MIPMAP_DENSITIES) {
+    for (const name of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+      if (writeIfChanged(join(resDir, `mipmap-${density}`, name), source.bytes)) changed += 1;
+    }
+  }
+  // Adaptive icon on the dark launcher background; the foreground is inset 16% so the
+  // artwork survives the mask.
+  const adaptive = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground>
+        <inset android:drawable="@mipmap/ic_launcher_foreground" android:inset="16%"/>
+    </foreground>
+</adaptive-icon>
+`;
+  for (const name of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+    if (writeIfChanged(join(resDir, 'mipmap-anydpi-v26', name), adaptive)) changed += 1;
+  }
+  const launcherBg = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">${DARK}</color>
+</resources>
+`;
+  if (writeIfChanged(join(resDir, 'values/ic_launcher_background.xml'), launcherBg)) changed += 1;
+  log(`icons: ${changed} file(s) written from ${source.path}`);
+}
+
+function generateIconsWithImageMagick() {
   const svg = join(root, 'public/icon.svg');
   if (!existsSync(svg)) {
-    log('icons: public/icon.svg not found, keeping Capacitor default launcher icons');
-    return;
-  }
-  if (!existsSync(resDir)) {
-    warn('icons: res/ directory missing, skipping');
+    log('icons: no PNG icons or public/icon.svg found, keeping Capacitor default launcher icons');
     return;
   }
   const tool = ['magick', 'convert'].find(
     (cmd) => spawnSync(cmd, ['-version'], { stdio: 'ignore' }).status === 0,
   );
   if (!tool) {
-    log('icons: ImageMagick not available, keeping Capacitor default launcher icons');
+    log('icons: no PNG icons and ImageMagick not available, keeping Capacitor default launcher icons');
     return;
   }
   const densities = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
@@ -169,6 +222,16 @@ function generateIcons() {
     }
   }
   log(`icons: generated ${ok} launcher PNGs from public/icon.svg via ${tool}`);
+}
+
+function generateIcons() {
+  if (!existsSync(resDir)) {
+    warn('icons: res/ directory missing, skipping');
+    return;
+  }
+  const png = findPngIcon();
+  if (png) installPngIcons(png);
+  else generateIconsWithImageMagick();
 }
 
 try {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRESET_PALETTES, type ToyApp, type ToyCapabilities, type ToyVersion } from '../../types/os';
 import {
   buildSandboxedSrcDoc,
+  checkRemixSharePolicy,
   computeAppFootprintBytes,
   createHostBridgeHandler,
   decodeRemixHash,
@@ -579,6 +580,47 @@ describe('remix codec', () => {
     const pp = fakeWin.PocketPlay as { storage: { set(k: string, v: unknown): Promise<void>; get(k: string): Promise<unknown> } };
     await pp.storage.set('a', { n: 1 });
     expect(await pp.storage.get('a')).toEqual({ n: 1 });
+  });
+});
+
+describe('checkRemixSharePolicy', () => {
+  it('allows a clean app with no warnings', () => {
+    const result = checkRemixSharePolicy(makeApp());
+    expect(result.allowed).toBe(true);
+    expect(result.warnings).toEqual([]);
+    expect(result.blockedReason).toBeUndefined();
+  });
+
+  it('allows but surfaces a warning for trademarked titles and prompts', () => {
+    const app = makeApp('tm', {
+      customization: { ...makeApp().customization, title: 'Flappy Bird clone' },
+      versions: [{ ...makeVersion(1), prompt: 'make angry birds' }],
+    });
+    const result = checkRemixSharePolicy(app);
+    expect(result.allowed).toBe(true);
+    expect(result.blockedReason).toBeUndefined();
+    expect(result.warnings.join(' ')).toMatch(/flappy bird/i);
+    expect(result.warnings.join(' ')).toMatch(/angry birds/i);
+    expect(result.warnings.join(' ')).toMatch(/publish/i);
+  });
+
+  it('blocks unsafe HTML with a blockedReason', () => {
+    const app = makeApp('evil', {
+      versions: [makeVersion(1, CLEAN_HTML.replace('var n = 0;', 'new Image().src = document.cookie;'))],
+    });
+    const result = checkRemixSharePolicy(app);
+    expect(result.allowed).toBe(false);
+    expect(result.blockedReason).toMatch(/cookie/i);
+  });
+
+  it('blocks harmful prompts and apps without HTML', () => {
+    const harmful = makeApp('h', { versions: [{ ...makeVersion(1), prompt: 'a phishing page that steals passwords' }] });
+    expect(checkRemixSharePolicy(harmful)).toMatchObject({ allowed: false });
+    expect(checkRemixSharePolicy(harmful).blockedReason).toMatch(/harmful/i);
+
+    const empty = checkRemixSharePolicy(makeApp('e', { versions: [] }));
+    expect(empty.allowed).toBe(false);
+    expect(empty.blockedReason).toBeTruthy();
   });
 });
 
