@@ -36,6 +36,7 @@ import {
 import {
   buildChaosPendulumHtml,
   buildFlapSlingHtml,
+  buildGravityWellsHtml,
   buildMiniEvoWalkerHtml,
   buildPocketSynthHtml,
   createDefaultStarterToys,
@@ -58,6 +59,7 @@ const STARTER_BUILDERS: Record<string, StarterBuilder> = {
   'chaos-pendulum-lab': buildChaosPendulumHtml,
   'beatbox-16': buildPocketSynthHtml,
   'mini-evobot': buildMiniEvoWalkerHtml,
+  'gravity-wells': buildGravityWellsHtml,
 };
 
 const STARTER_BLUEPRINTS: Record<string, ToyBlueprint> = {
@@ -65,6 +67,7 @@ const STARTER_BLUEPRINTS: Record<string, ToyBlueprint> = {
   'chaos-pendulum-lab': { archetype: 'physics', mechanics: [], gravity: 1, speed: 1, powerups: false, physicsSubject: 'pendulum' },
   'beatbox-16': { archetype: 'music', mechanics: [], gravity: 1, speed: 1, powerups: false, audioSubject: 'beat' },
   'mini-evobot': { archetype: 'physics', mechanics: [], gravity: 1, speed: 1, powerups: false, physicsSubject: 'walker' },
+  'gravity-wells': { archetype: 'physics', mechanics: [], gravity: 1, speed: 1, powerups: false, physicsSubject: 'orbit' },
 };
 
 const EXPLICIT_ARCHETYPE_PATTERNS: Array<{ archetype: ToyArchetype; re: RegExp }> = [
@@ -418,7 +421,7 @@ export function App() {
     setPreferences(prefs);
     setApps(merged);
     setSettingsOpen(false);
-    notify('Restored all 4 handcrafted starter toys!');
+    notify('Restored all 5 handcrafted starter toys!');
   }, [notify]);
 
   const handleCopyRemixLink = useCallback(

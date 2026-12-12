@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PRESET_PALETTES, type ButtonLayout, type ThemePalette } from '../../types/os';
+import { verifyAndRepairToy } from '../../runtime';
 import {
   buildChaosPendulumHtml,
   buildFlapSlingHtml,
+  buildGravityWellsHtml,
   buildMiniEvoWalkerHtml,
   buildPocketSynthHtml,
   createDefaultStarterToys,
@@ -25,6 +27,7 @@ const BUILDERS: Array<{ name: string; build: (opts?: StarterBuildOptions) => str
   { name: 'Chaos Pendulum Lab', build: buildChaosPendulumHtml },
   { name: 'BeatBox 16', build: buildPocketSynthHtml },
   { name: 'Mini EvoBot', build: buildMiniEvoWalkerHtml },
+  { name: 'Gravity Wells', build: buildGravityWellsHtml },
 ];
 
 const FORBIDDEN_PATTERNS: Array<{ label: string; regex: RegExp }> = [
@@ -40,14 +43,15 @@ const FORBIDDEN_PATTERNS: Array<{ label: string; regex: RegExp }> = [
 ];
 
 describe('PocketPlay OS Starter Toys', () => {
-  it('createDefaultStarterToys returns all 4 starters with FlapSling as default game', () => {
+  it('createDefaultStarterToys returns all 5 starters with FlapSling as default game', () => {
     const toys = createDefaultStarterToys();
-    expect(toys).toHaveLength(4);
+    expect(toys).toHaveLength(5);
     expect(toys.map((t) => t.slug)).toEqual([
       'flapsling',
       'chaos-pendulum-lab',
       'beatbox-16',
       'mini-evobot',
+      'gravity-wells',
     ]);
 
     const [flapSling, ...others] = toys;
@@ -92,6 +96,11 @@ describe('PocketPlay OS Starter Toys', () => {
     expect(html).toContain('window.PocketPlay');
     expect(html).toContain('ResizeObserver');
     expect(html).toContain('devicePixelRatio');
+
+    const { report } = verifyAndRepairToy(html);
+    expect(report.passed).toBe(true);
+    expect(report.errors).toEqual([]);
+    expect(report.score).toBe(100);
   });
 
   it.each(BUILDERS)('$name reflects custom ThemePalette, ButtonLayout, and creatorName', ({ build }) => {
@@ -173,5 +182,16 @@ describe('PocketPlay OS Starter Toys', () => {
     expect(evoHtml).toContain('forwardNet');
     expect(evoHtml).toContain('data-speed="6"');
     expect(evoHtml).toContain('Next Gen');
+
+    const gravityHtml = buildGravityWellsHtml();
+    expect(gravityHtml).toContain('stepSymplecticEuler');
+    expect(gravityHtml).toContain('Binary Star');
+    expect(gravityHtml).toContain('Ring Nebula');
+    expect(gravityHtml).toContain('Slingshot Chaos');
+    expect(gravityHtml).toContain('Zero-G Paint');
+    expect(gravityHtml).toContain('Attractor');
+    expect(gravityHtml).toContain('Repulsor');
+    expect(gravityHtml).toContain('Clear Comets');
+    expect(gravityHtml).toContain('gravityWellsPrefs');
   });
 });

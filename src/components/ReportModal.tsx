@@ -178,6 +178,17 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
             </form>
           )}
         </div>
+        <div className="px-5 py-3 border-t border-white/10 bg-slate-950/40 flex items-center justify-between text-[11px] text-slate-400">
+          <span>Local on-device safety log</span>
+          <a
+            href="./privacy.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+          >
+            Privacy Policy ↗
+          </a>
+        </div>
       </div>
     </div>
   );

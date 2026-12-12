@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import App from '../../App';
 
@@ -10,7 +10,7 @@ describe('PocketPlay OS UI', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('hydrates the 4 default starter toys on first launch', () => {
+  it('hydrates the 5 default starter toys on first launch', () => {
     render(<App />);
 
     expect(screen.getByTestId('os-home-screen')).toBeInTheDocument();
@@ -18,9 +18,10 @@ describe('PocketPlay OS UI', () => {
     expect(screen.getByTestId('toy-icon-chaos-pendulum-lab')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-beatbox-16')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-mini-evobot')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-gravity-wells')).toBeInTheDocument();
 
     const cards = screen.getAllByTestId('toy-card');
-    expect(cards).toHaveLength(4);
+    expect(cards).toHaveLength(5);
     expect(cards[0]).toHaveAttribute('data-app-slug', 'flapsling');
     expect(cards[0]).toHaveAttribute('data-app-title', 'FlapSling');
   });
@@ -88,7 +89,7 @@ describe('PocketPlay OS UI', () => {
   it('supports Clean Slate wipe in Settings and Restore Starters on the empty home screen', () => {
     render(<App />);
 
-    expect(screen.getAllByTestId('toy-card')).toHaveLength(4);
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(5);
 
     fireEvent.click(screen.getByTestId('btn-settings'));
     fireEvent.click(screen.getByTestId('btn-clean-slate'));
@@ -98,19 +99,63 @@ describe('PocketPlay OS UI', () => {
     expect(restoreBtn).toBeInTheDocument();
 
     fireEvent.click(restoreBtn);
-    expect(screen.getAllByTestId('toy-card')).toHaveLength(4);
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(5);
     expect(screen.getByTestId('toy-icon-flapsling')).toBeInTheDocument();
+    expect(screen.getByTestId('toy-icon-gravity-wells')).toBeInTheDocument();
   });
 
   it('deletes a toy cleanly via the tile quick menu btn-delete-toy', () => {
     render(<App />);
 
-    expect(screen.getAllByTestId('toy-card')).toHaveLength(4);
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(5);
 
     fireEvent.click(screen.getByTestId('toy-menu-beatbox-16'));
     fireEvent.click(screen.getByTestId('btn-delete-toy'));
 
-    expect(screen.getAllByTestId('toy-card')).toHaveLength(3);
+    expect(screen.getAllByTestId('toy-card')).toHaveLength(4);
     expect(screen.queryByTestId('toy-icon-beatbox-16')).not.toBeInTheDocument();
+  });
+
+  it('shows EvoBot Studio cross-links, Privacy Policy links, sandbox note, and AI-Made badge on user-generated toys', async () => {
+    render(<App />);
+
+    // Starters should not show AI-Made badge
+    expect(screen.queryByTestId('badge-ai-made')).not.toBeInTheDocument();
+
+    // EvoBot Studio link pill in HomeScreen status bar
+    const homeEvoLink = screen.getByRole('link', { name: /EvoBot Studio/i });
+    expect(homeEvoLink).toHaveAttribute('href', 'https://xayn0.github.io/evobot-studio/');
+
+    // Settings modal has Companion Lab card and Privacy Policy link
+    fireEvent.click(screen.getByTestId('btn-settings'));
+    expect(screen.getByRole('link', { name: /Companion Lab: EvoBot Studio/i })).toHaveAttribute(
+      'href',
+      'https://xayn0.github.io/evobot-studio/',
+    );
+    expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', './privacy.html');
+    fireEvent.click(screen.getByRole('button', { name: /Close Settings/i }));
+
+    // Creator Studio has sandbox transparency note, and synthesized toy displays AI-Made badge
+    fireEvent.click(screen.getByTestId('btn-create-toy'));
+    expect(
+      screen.getByText(/Toys run offline inside an isolated sandbox with zero ads or trackers/i),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('creator-prompt-input'), {
+      target: { value: 'Neon Space Dodger with Turbo Mode' },
+    });
+    fireEvent.click(screen.getByTestId('creator-submit-btn'));
+
+    await screen.findByTestId('toy-runner-iframe', {}, { timeout: 5000 });
+    expect(within(screen.getByTestId('toy-runner')).getByTestId('badge-ai-made')).toHaveTextContent('AI-Made');
+
+    // Report Modal has Privacy Policy link
+    fireEvent.click(screen.getByTestId('runner-report-btn'));
+    expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', './privacy.html');
+    fireEvent.click(screen.getByRole('button', { name: /Close Report Modal/i }));
+
+    // Return home and verify AI-Made badge shows on the generated toy card
+    fireEvent.click(screen.getByTestId('runner-home-btn'));
+    expect(within(screen.getByTestId('os-home-screen')).getByTestId('badge-ai-made')).toHaveTextContent('AI-Made');
   });
 });
