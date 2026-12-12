@@ -253,6 +253,32 @@ export function buildFlapSlingHtml(options: StarterBuildOptions = {}): string {
   [data-button-layout="minimal"] .hint-banner {
     bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   }
+  @media (max-width: 520px) {
+    [data-button-layout="bottom"] .controls,
+    [data-button-layout="top"] .controls {
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 4px;
+      padding: 5px 7px;
+      border-radius: 12px;
+      max-width: calc(100% - 16px);
+    }
+    .controls::-webkit-scrollbar {
+      display: none;
+    }
+    .controls .btn {
+      padding: 5px 8px;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    [data-button-layout="bottom"] .hint-banner {
+      bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+      font-size: 11px;
+      padding: 4px 10px;
+    }
+  }
   .overlay {
     position: absolute;
     inset: 0;
