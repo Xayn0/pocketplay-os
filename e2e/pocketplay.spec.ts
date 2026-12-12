@@ -1,0 +1,165 @@
+import { mkdirSync } from 'node:fs';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const SCREENSHOT_DIR = 'e2e/screenshots';
+const CREATE_PROMPT = 'Dodger + gravity flip arcade game with turbo mode';
+const EVOLVE_PROMPT = 'switch to light mode and move buttons to top';
+
+mkdirSync(SCREENSHOT_DIR, { recursive: true });
+
+// Any uncaught exception or console.error fails the test.
+let problems: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  problems = [];
+  page.on('pageerror', (err) => problems.push(`pageerror: ${err.message}`));
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    // Browsers log a failed favicon fetch as a console error; it is not an app fault.
+    if (/favicon/i.test(msg.text()) || /favicon/i.test(msg.location().url)) return;
+    problems.push(`console.error: ${msg.text()}`);
+  });
+  // Native confirm()/alert() dialogs (delete, clean slate) are accepted.
+  page.on('dialog', (dialog) => void dialog.accept());
+});
+
+test.afterEach(() => {
+  expect(problems, 'page must not throw or log console errors').toEqual([]);
+});
+
+async function openHome(page: Page) {
+  await page.goto('/');
+  await expect(page.getByTestId('os-home-screen')).toBeVisible();
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => {
+    const el = document.documentElement;
+    return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+  });
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+}
+
+async function toyTitles(page: Page): Promise<string[]> {
+  return page.getByTestId('toy-card').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-app-title') ?? ''),
+  );
+}
+
+async function createToy(page: Page, prompt: string) {
+  await page.getByTestId('btn-create-toy').click();
+  await expect(page.getByTestId('creator-modal')).toBeVisible();
+  await page.getByTestId('creator-prompt-input').fill(prompt);
+  await page.getByTestId('creator-submit-btn').click();
+  await expect(page.getByTestId('toy-runner')).toBeVisible();
+}
+
+// Clicks `locator` if it is on screen; returns whether it did.
+async function clickIfVisible(locator: Locator): Promise<boolean> {
+  if (await locator.first().isVisible()) {
+    await locator.first().click();
+    return true;
+  }
+  return false;
+}
+
+test('home screen renders FlapSling and starter toys without layout overflow', async ({ page }, testInfo) => {
+  await openHome(page);
+
+  await expect(page.getByTestId('toy-icon-flapsling')).toBeVisible();
+  const cards = page.getByTestId('toy-card');
+  await expect(cards.first()).toBeVisible();
+  // FlapSling plus at least the curated physics / audio / AI starters.
+  expect(await cards.count()).toBeGreaterThanOrEqual(4);
+  await expect(page.locator('[data-testid="toy-card"][data-app-slug="flapsling"]')).toHaveCount(1);
+
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/home-${testInfo.project.name}.png`, fullPage: true });
+});
+
+test('FlapSling launches in an opaque sandbox with a live canvas', async ({ page }, testInfo) => {
+  await openHome(page);
+  await page.getByTestId('toy-icon-flapsling').click();
+
+  const iframe = page.getByTestId('toy-runner-iframe');
+  await expect(page.getByTestId('toy-runner')).toBeVisible();
+  await expect(iframe).toBeVisible();
+
+  const sandbox = (await iframe.getAttribute('sandbox')) ?? '';
+  expect(sandbox).toContain('allow-scripts');
+  expect(sandbox).not.toContain('allow-same-origin');
+
+  const canvas = page.frameLocator('[data-testid="toy-runner-iframe"]').locator('canvas').first();
+  await expect(canvas).toBeVisible();
+  const size = await canvas.evaluate((el) => {
+    const c = el as HTMLCanvasElement;
+    return { width: c.width, height: c.height };
+  });
+  expect(size.width).toBeGreaterThan(0);
+  expect(size.height).toBeGreaterThan(0);
+
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/flapsling-${testInfo.project.name}.png` });
+});
+
+test('create a toy, evolve it, and roll back through the Time Machine', async ({ page }) => {
+  await openHome(page);
+  await createToy(page, CREATE_PROMPT);
+  await expect(page.getByTestId('toy-runner-iframe')).toBeVisible();
+
+  await page.getByTestId('runner-evolve-btn').click();
+  await page.getByTestId('evolve-prompt-input').fill(EVOLVE_PROMPT);
+  await page.getByTestId('evolve-submit-btn').click();
+  await expect(page.getByTestId('toy-runner')).toBeVisible();
+
+  await page.getByTestId('runner-timemachine-btn').click();
+  await expect(page.getByTestId('timemachine-version-1')).toBeVisible();
+  await expect(page.getByTestId('timemachine-version-2')).toBeVisible();
+
+  // Roll back to the original version; the runner must keep working.
+  await page.getByTestId('timemachine-version-1').click();
+  await expect(page.getByTestId('toy-runner')).toBeVisible();
+  await expect(page.getByTestId('toy-runner-iframe')).toBeVisible();
+});
+
+test('delete a custom toy, clean slate, and restore starters', async ({ page }) => {
+  await openHome(page);
+  const starterTitles = await toyTitles(page);
+  await createToy(page, CREATE_PROMPT);
+
+  await page.getByTestId('runner-home-btn').click();
+  await expect(page.getByTestId('os-home-screen')).toBeVisible();
+
+  const withCustom = await toyTitles(page);
+  expect(withCustom.length).toBe(starterTitles.length + 1);
+  const customTitle = withCustom.find((t) => !starterTitles.includes(t));
+  expect(customTitle, 'custom toy appears on the home screen').toBeTruthy();
+
+  // Delete it. The delete control may sit on the card itself or inside the toy's customize panel.
+  const customCard = page.locator(`[data-testid="toy-card"][data-app-title="${customTitle}"]`);
+  const deleteBtn = page.getByTestId('btn-delete-toy');
+  if (!(await clickIfVisible(deleteBtn))) {
+    await customCard.hover();
+    if (!(await clickIfVisible(deleteBtn))) {
+      await customCard.click();
+      await expect(page.getByTestId('toy-runner')).toBeVisible();
+      await clickIfVisible(page.getByTestId('runner-customize-btn'));
+      await deleteBtn.first().click();
+    }
+  }
+  if (!(await page.getByTestId('os-home-screen').isVisible())) {
+    await clickIfVisible(page.getByTestId('runner-home-btn'));
+  }
+  await expect(page.getByTestId('os-home-screen')).toBeVisible();
+  await expect.poll(() => toyTitles(page)).not.toContain(customTitle);
+
+  // Settings: wipe everything, then bring the curated starters back.
+  await page.getByTestId('btn-settings').click();
+  await page.getByTestId('btn-clean-slate').click();
+  const restore = page.getByTestId('btn-restore-starters');
+  if (!(await restore.isVisible())) await page.getByTestId('btn-settings').click();
+  await restore.click();
+
+  await expect(page.getByTestId('toy-icon-flapsling')).toBeVisible();
+  await expect.poll(async () => (await toyTitles(page)).length).toBeGreaterThanOrEqual(starterTitles.length);
+});
