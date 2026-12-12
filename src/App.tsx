@@ -8,6 +8,8 @@ import type {
 } from './types/os';
 import {
   evolveToy,
+  isAiGeneratedHtml,
+  patchCustomAppHtml,
   planEvolution,
   readBlueprint,
   renderToyHtml,
@@ -254,8 +256,10 @@ export function App() {
           title: nextCustomization.title,
         });
       } else {
-        const bp = latest ? readBlueprint(latest.html) : undefined;
-        rawHtml = bp ? renderToyHtml(bp, nextCustomization, app.slug) : (latest?.html ?? '');
+        const bp = latest && !isAiGeneratedHtml(latest.html) ? readBlueprint(latest.html) : undefined;
+        rawHtml = bp
+          ? renderToyHtml(bp, nextCustomization, app.slug)
+          : patchCustomAppHtml(latest?.html ?? '', nextCustomization);
       }
 
       const verified = verifyAndRepairToy(rawHtml, {
@@ -495,14 +499,18 @@ export function App() {
   }, [notifySaved]);
 
   const handleCopyRemixLink = useCallback(
-    (app: ToyApp) => {
+    async (app: ToyApp) => {
       const url = encodeRemixUrl(app);
-      try {
-        void navigator.clipboard?.writeText(url);
-      } catch {
-        // Ignore clipboard errors in non-secure environments
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(url);
+          notify(`Copied #remix link for ${app.customization.title}`);
+          return;
+        } catch {
+          // Fall through to honest guidance when clipboard access is denied
+        }
       }
-      notify(`Copied #remix link for ${app.customization.title}`);
+      notify(`Copy #remix link from Inspector → Export for ${app.customization.title}`);
     },
     [notify],
   );
@@ -674,7 +682,7 @@ export function App() {
       {osToast && (
         <div
           role="status"
-          className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] px-4 py-2 rounded-full os-glass-strong border border-cyan-400/40 text-xs font-semibold text-slate-100 shadow-2xl"
+          className="pointer-events-none fixed bottom-4 right-4 z-[60] max-w-[85vw] px-3.5 py-2 rounded-lg bg-[#22242c] border border-[#383c4a] text-xs font-medium text-slate-100 shadow-xl"
         >
           {osToast}
         </div>
