@@ -267,6 +267,15 @@ export function App() {
       if (!prompt) return { ok: false, error: 'Enter an evolution request first.' };
 
       try {
+        // Pre-flight prompt safety gate before starter re-render or remote evolution.
+        const preflight = verifyAndRepairToy(
+          '<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main>ok</main></body></html>',
+          { title: app.customization.title, prompt },
+        );
+        if (!preflight.report.passed) {
+          return { ok: false, error: preflight.report.errors.join(' · ') || 'Blocked by safety policy.' };
+        }
+
         // Starter-preserving fast path: keeps real bespoke FlapSling / Pendulum / BeatBox / MiniEvoBot intact!
         if (isBespokeStarter(app)) {
           const starterBp = STARTER_BLUEPRINTS[app.slug];
