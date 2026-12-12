@@ -2604,3 +2604,518 @@ export const STUDY_JS = String.raw`(function () {
   });
   } catch (err) { K.report(err); }
 })();`;
+
+/** Built-in tactile puzzle suite: randomized 9x9 Sudoku, 2048 Merge, Minesweeper, and Memory Match. */
+export const PUZZLE_JS = String.raw`(function () {
+  var K = window.PPKit;
+  if (!K) return;
+  try {
+  var C = K.cfg;
+  var subject = (C.puzzle && C.puzzle.subject) || 'sudoku';
+  var $ = function (id) { return document.getElementById(id); };
+  var boardEl = $('pz-board'), padEl = $('pz-pad'), subbarEl = $('pz-subbar');
+  var leftEl = $('pz-left'), midEl = $('pz-mid'), rightEl = $('pz-right');
+  var bannerEl = $('pz-banner'), bTitleEl = $('pz-btitle'), bSubEl = $('pz-bsub'), bActEl = $('pz-bact');
+  if (!boardEl || !padEl) return;
+
+  function shuffle(arr) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+  function fmtTime(sec) {
+    var s = Math.max(0, Math.floor(sec));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function showBanner(title, sub, actLabel, onAct) {
+    if (!bannerEl) return;
+    if (bTitleEl) bTitleEl.textContent = title;
+    if (bSubEl) bSubEl.textContent = sub;
+    if (bActEl) {
+      bActEl.textContent = actLabel || 'Play Again';
+      bActEl.onclick = onAct;
+    }
+    bannerEl.hidden = false;
+  }
+  function hideBanner() { if (bannerEl) bannerEl.hidden = true; }
+
+  K.on('sound', function (b) {
+    var m = !K.isMuted(); K.setMuted(m);
+    if (b) b.classList.toggle('on', m);
+    K.setBtn('sound', m ? '🔇' : '🔊', null);
+    K.toast(m ? 'Sound muted' : 'Sound on');
+  });
+
+  // =========================================================================
+  // SUDOKU 9x9 (true randomized Latin-square generator + notes + hints)
+  // =========================================================================
+  if (subject === 'sudoku') {
+    var diff = 'easy';
+    var BLANKS = { easy: 34, medium: 45, hard: 53 };
+    var sol = [], grid = [], fixed = [], notes = [], undo = [], sel = 0, notesMode = false, mistakes = 0, sec = 0, won = false, wrongMask = [];
+    var cells = [], padBtns = [], solvedCount = 0;
+
+    function makeSolution() {
+      var digits = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      var bandOrder = shuffle([0, 1, 2]), stackOrder = shuffle([0, 1, 2]);
+      var rowMap = [], colMap = [];
+      bandOrder.forEach(function (b) { shuffle([0, 1, 2]).forEach(function (r) { rowMap.push(b * 3 + r); }); });
+      stackOrder.forEach(function (s) { shuffle([0, 1, 2]).forEach(function (c) { colMap.push(s * 3 + c); }); });
+      var out = [];
+      for (var r = 0; r < 9; r++) {
+        for (var c = 0; c < 9; c++) {
+          var mr = rowMap[r], mc = colMap[c];
+          out.push(digits[(mr * 3 + Math.floor(mr / 3) + mc) % 9]);
+        }
+      }
+      return out;
+    }
+    function buildSudokuBoard() {
+      boardEl.innerHTML = '';
+      boardEl.className = 'pz-board pz-sudoku';
+      cells = [];
+      for (var i = 0; i < 81; i++) {
+        var r = Math.floor(i / 9), c = i % 9;
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pz-cell' + (c === 2 || c === 5 ? ' pz-br' : '') + (r === 2 || r === 5 ? ' pz-bb' : '');
+        b.setAttribute('data-pz-cell', String(i));
+        b.setAttribute('aria-label', 'Row ' + (r + 1) + ' Col ' + (c + 1));
+        (function (idx) {
+          b.addEventListener('click', function () { sel = idx; renderSudoku(); K.haptic('light'); });
+        })(i);
+        boardEl.appendChild(b);
+        cells.push(b);
+      }
+      padEl.innerHTML = '';
+      padEl.className = 'pz-pad pz-numpad';
+      padBtns = [];
+      for (var d = 1; d <= 9; d++) {
+        var pb = document.createElement('button');
+        pb.type = 'button'; pb.className = 'pp-btn pz-key'; pb.textContent = String(d);
+        pb.setAttribute('aria-label', 'Number ' + d);
+        (function (val) {
+          pb.addEventListener('click', function () { enterDigit(val); });
+        })(d);
+        padEl.appendChild(pb);
+        padBtns.push(pb);
+      }
+      var eb = document.createElement('button');
+      eb.type = 'button'; eb.className = 'pp-btn pz-key pz-erase'; eb.textContent = '⌫';
+      eb.setAttribute('aria-label', 'Erase cell');
+      eb.addEventListener('click', function () { enterDigit(0); });
+      padEl.appendChild(eb);
+    }
+    function renderDiffBar() {
+      if (!subbarEl) return;
+      subbarEl.innerHTML = '';
+      ['easy', 'medium', 'hard'].forEach(function (k) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pp-tab' + (diff === k ? ' active' : '');
+        b.textContent = k.charAt(0).toUpperCase() + k.slice(1);
+        b.addEventListener('click', function () { if (diff !== k) { diff = k; newSudoku(); } });
+        subbarEl.appendChild(b);
+      });
+    }
+    function hasConflict(idx, val) {
+      if (!val) return false;
+      var r = Math.floor(idx / 9), c = idx % 9, br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+      for (var k = 0; k < 9; k++) {
+        var ri = r * 9 + k, ci = k * 9 + c, bi = (br + Math.floor(k / 3)) * 9 + (bc + (k % 3));
+        if ((ri !== idx && grid[ri] === val) || (ci !== idx && grid[ci] === val) || (bi !== idx && grid[bi] === val)) return true;
+      }
+      return false;
+    }
+    function renderSudoku() {
+      var counts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      for (var i = 0; i < 81; i++) if (grid[i]) counts[grid[i]]++;
+      var sr = Math.floor(sel / 9), sc = sel % 9, sVal = grid[sel];
+      var sBr = Math.floor(sr / 3), sBc = Math.floor(sc / 3);
+      for (var i = 0; i < 81; i++) {
+        var r = Math.floor(i / 9), c = i % 9, cell = cells[i];
+        var v = grid[i];
+        var peer = r === sr || c === sc || (Math.floor(r / 3) === sBr && Math.floor(c / 3) === sBc);
+        var conflict = v ? (hasConflict(i, v) || !!wrongMask[i]) : false;
+        cell.classList.toggle('sel', i === sel);
+        cell.classList.toggle('peer', peer && i !== sel);
+        cell.classList.toggle('same', !!sVal && v === sVal && i !== sel);
+        cell.classList.toggle('fixed', !!fixed[i]);
+        cell.classList.toggle('bad', conflict);
+        if (v) {
+          cell.textContent = String(v);
+        } else if (notes[i]) {
+          var nh = '<span class="pz-notes">';
+          for (var n = 1; n <= 9; n++) nh += '<i>' + ((notes[i] & (1 << n)) ? n : '') + '</i>';
+          cell.innerHTML = nh + '</span>';
+        } else {
+          cell.textContent = '';
+        }
+      }
+      for (var d = 1; d <= 9; d++) {
+        if (padBtns[d - 1]) padBtns[d - 1].classList.toggle('done', counts[d] >= 9);
+      }
+      if (leftEl) leftEl.textContent = diff.toUpperCase() + (notesMode ? ' · NOTES' : '');
+      if (midEl) midEl.textContent = 'Mistakes: ' + mistakes;
+      if (rightEl) rightEl.textContent = fmtTime(sec) + (solvedCount ? ' · ★' + solvedCount : '');
+    }
+    function saveSudoku() {
+      K.store.set('sudokuState', { diff: diff, sol: sol, grid: grid, fixed: fixed, notes: notes, mistakes: mistakes, sec: sec, won: won });
+    }
+    function checkWin() {
+      for (var i = 0; i < 81; i++) if (!grid[i] || hasConflict(i, grid[i])) return;
+      won = true; solvedCount++;
+      K.store.set('sudokuStats', { solved: solvedCount });
+      saveSudoku();
+      K.sfx.chime(); K.haptic('heavy');
+      showBanner('Sudoku Solved!', diff.toUpperCase() + ' · ' + fmtTime(sec) + ' · ' + mistakes + ' mistakes', 'New Puzzle', newSudoku);
+    }
+    function enterDigit(val) {
+      if (won || sel < 0 || sel >= 81 || fixed[sel]) return;
+      K.audio();
+      undo.push({ idx: sel, val: grid[sel], note: notes[sel] });
+      if (undo.length > 80) undo.shift();
+      wrongMask[sel] = false;
+      if (val === 0) {
+        grid[sel] = 0; notes[sel] = 0;
+        K.sfx.tone(300, 0.05, 'sine', 0.06);
+      } else if (notesMode) {
+        grid[sel] = 0;
+        notes[sel] ^= (1 << val);
+        K.sfx.tone(520, 0.04, 'triangle', 0.05);
+      } else {
+        grid[sel] = val; notes[sel] = 0;
+        if (hasConflict(sel, val) || val !== sol[sel]) {
+          mistakes++;
+          K.sfx.tone(220, 0.12, 'sawtooth', 0.08, 170);
+          K.haptic('medium');
+        } else {
+          // Clear matching pencil marks in row/col/box
+          var r = Math.floor(sel / 9), c = sel % 9, br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+          for (var k = 0; k < 9; k++) {
+            notes[r * 9 + k] &= ~(1 << val);
+            notes[k * 9 + c] &= ~(1 << val);
+            notes[(br + Math.floor(k / 3)) * 9 + (bc + (k % 3))] &= ~(1 << val);
+          }
+          K.sfx.tone(660, 0.07, 'sine', 0.08, 780);
+          K.haptic('light');
+        }
+      }
+      renderSudoku(); saveSudoku(); checkWin();
+    }
+    function newSudoku() {
+      hideBanner();
+      sol = makeSolution(); grid = sol.slice(); fixed = []; notes = []; undo = []; wrongMask = [];
+      for (var i = 0; i < 81; i++) { fixed.push(true); notes.push(0); wrongMask.push(false); }
+      var indices = shuffle(Array.from({ length: 81 }, function (_, i) { return i; }));
+      var blanks = BLANKS[diff] || 34;
+      for (var k = 0; k < blanks; k++) { var idx = indices[k]; grid[idx] = 0; fixed[idx] = false; }
+      sel = grid.indexOf(0); if (sel < 0) sel = 0;
+      mistakes = 0; sec = 0; won = false;
+      renderDiffBar(); renderSudoku(); saveSudoku();
+    }
+    K.on('newpz', newSudoku);
+    K.on('undo', function () {
+      var last = undo.pop();
+      if (!last) { K.toast('Nothing to undo'); return; }
+      grid[last.idx] = last.val; notes[last.idx] = last.note; wrongMask[last.idx] = false; sel = last.idx;
+      renderSudoku(); saveSudoku();
+    });
+    K.on('notes', function (b) {
+      notesMode = !notesMode;
+      if (b) b.classList.toggle('on', notesMode);
+      renderSudoku();
+      K.toast(notesMode ? 'Pencil notes ON' : 'Pencil notes OFF');
+    });
+    K.on('hint', function () {
+      if (won) return;
+      var target = (!fixed[sel] && grid[sel] !== sol[sel]) ? sel : -1;
+      if (target < 0) {
+        for (var i = 0; i < 81; i++) if (!grid[i]) { target = i; break; }
+      }
+      if (target < 0) return;
+      sel = target; grid[target] = sol[target]; notes[target] = 0; wrongMask[target] = false;
+      K.sfx.tone(880, 0.1, 'triangle', 0.1);
+      renderSudoku(); saveSudoku(); checkWin();
+      K.toast('Hint placed');
+    });
+    K.on('check', function () {
+      var bad = 0;
+      for (var i = 0; i < 81; i++) {
+        if (!fixed[i] && grid[i] && grid[i] !== sol[i]) { wrongMask[i] = true; bad++; }
+        else wrongMask[i] = false;
+      }
+      renderSudoku();
+      K.toast(bad ? bad + ' cell(s) need another look' : 'Looking great so far!');
+    });
+    K.onMode(function (m) {
+      if (/easy|zen|kids/i.test(m.name)) diff = 'easy';
+      else if (/hard|pro|insane/i.test(m.name)) diff = 'hard';
+      else diff = 'medium';
+      renderDiffBar(); renderSudoku();
+    });
+    window.addEventListener('keydown', function (e) {
+      if (e.key >= '1' && e.key <= '9') enterDigit(Number(e.key));
+      else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') enterDigit(0);
+      else if (e.key === 'n' || e.key === 'N') { notesMode = !notesMode; renderSudoku(); }
+      else if (e.key === 'ArrowRight') { sel = Math.floor(sel / 9) * 9 + ((sel % 9 + 1) % 9); renderSudoku(); }
+      else if (e.key === 'ArrowLeft') { sel = Math.floor(sel / 9) * 9 + ((sel % 9 + 8) % 9); renderSudoku(); }
+      else if (e.key === 'ArrowDown') { sel = (sel + 9) % 81; renderSudoku(); }
+      else if (e.key === 'ArrowUp') { sel = (sel + 72) % 81; renderSudoku(); }
+    });
+    setInterval(function () { if (!won && !document.hidden) { sec++; if (rightEl) rightEl.textContent = fmtTime(sec) + (solvedCount ? ' · ★' + solvedCount : ''); } }, 1000);
+    buildSudokuBoard();
+    newSudoku();
+    K.store.get('sudokuStats').then(function (s) { if (s && typeof s.solved === 'number') { solvedCount = s.solved; renderSudoku(); } });
+    K.store.get('sudokuState').then(function (st) {
+      if (st && Array.isArray(st.grid) && st.grid.length === 81 && Array.isArray(st.sol) && st.sol.length === 81 && !st.won) {
+        diff = st.diff || 'easy'; sol = st.sol; grid = st.grid; fixed = st.fixed; notes = st.notes || notes;
+        mistakes = st.mistakes || 0; sec = st.sec || 0; won = false;
+        renderDiffBar(); renderSudoku();
+      }
+    });
+    return;
+  }
+
+  // =========================================================================
+  // 2048 SLIDING MERGE PUZZLE
+  // =========================================================================
+  if (subject === '2048') {
+    var b2048 = [], undo2048 = [], score = 0, best = 0, won2048 = false;
+    boardEl.className = 'pz-board pz-2048';
+    padEl.className = 'pz-pad pz-dpad';
+    var tiles = [];
+    for (var i = 0; i < 16; i++) {
+      var t = document.createElement('div'); t.className = 'pz-tile'; boardEl.appendChild(t); tiles.push(t);
+    }
+    [['◀', 'left', -1], ['▲', 'up', -2], ['▼', 'down', 2], ['▶', 'right', 1]].forEach(function (d) {
+      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'pp-btn pz-dkey';
+      btn.textContent = d[0]; btn.setAttribute('aria-label', 'Slide ' + d[1]);
+      btn.addEventListener('click', function () { slide(d[1]); });
+      padEl.appendChild(btn);
+    });
+    function spawnTile() {
+      var empty = [];
+      for (var i = 0; i < 16; i++) if (!b2048[i]) empty.push(i);
+      if (empty.length) b2048[empty[Math.floor(Math.random() * empty.length)]] = Math.random() < 0.9 ? 2 : 4;
+    }
+    function render2048() {
+      for (var i = 0; i < 16; i++) {
+        var v = b2048[i];
+        tiles[i].textContent = v ? String(v) : '';
+        tiles[i].setAttribute('data-v', String(v));
+      }
+      if (leftEl) leftEl.textContent = 'SCORE ' + score;
+      if (midEl) midEl.textContent = '';
+      if (rightEl) rightEl.textContent = 'BEST ' + best;
+    }
+    function canMove() {
+      for (var i = 0; i < 16; i++) {
+        if (!b2048[i]) return true;
+        if (i % 4 < 3 && b2048[i] === b2048[i + 1]) return true;
+        if (i < 12 && b2048[i] === b2048[i + 4]) return true;
+      }
+      return false;
+    }
+    function slide(dir) {
+      var prev = b2048.slice(), prevScore = score, moved = false;
+      for (var line = 0; line < 4; line++) {
+        var idxs = [];
+        for (var k = 0; k < 4; k++) {
+          var r = dir === 'up' ? k : dir === 'down' ? 3 - k : line;
+          var c = dir === 'left' ? k : dir === 'right' ? 3 - k : line;
+          idxs.push(r * 4 + c);
+        }
+        var vals = idxs.map(function (i) { return b2048[i]; }).filter(Boolean);
+        for (var j = 0; j < vals.length - 1; j++) {
+          if (vals[j] === vals[j + 1]) { vals[j] *= 2; score += vals[j]; vals.splice(j + 1, 1); }
+        }
+        while (vals.length < 4) vals.push(0);
+        for (var k = 0; k < 4; k++) {
+          if (b2048[idxs[k]] !== vals[k]) moved = true;
+          b2048[idxs[k]] = vals[k];
+        }
+      }
+      if (!moved) return;
+      K.audio(); K.sfx.tone(540, 0.05, 'triangle', 0.06);
+      undo2048.push({ b: prev, s: prevScore }); if (undo2048.length > 20) undo2048.shift();
+      spawnTile();
+      if (score > best) { best = score; K.store.set('best2048', best); }
+      render2048();
+      if (!won2048 && b2048.some(function (v) { return v >= 2048; })) {
+        won2048 = true; K.sfx.chime();
+        showBanner('2048 Reached!', 'Score ' + score, 'Keep Playing', hideBanner);
+      } else if (!canMove()) {
+        showBanner('No Moves Left', 'Final Score ' + score, 'Try Again', new2048);
+      }
+    }
+    function new2048() {
+      hideBanner(); b2048 = Array(16).fill(0); undo2048 = []; score = 0; won2048 = false;
+      spawnTile(); spawnTile(); render2048();
+    }
+    var swp = null;
+    boardEl.addEventListener('pointerdown', function (e) { swp = { x: e.clientX, y: e.clientY }; });
+    boardEl.addEventListener('pointerup', function (e) {
+      if (!swp) return;
+      var dx = e.clientX - swp.x, dy = e.clientY - swp.y; swp = null;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+      slide(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+    });
+    window.addEventListener('keydown', function (e) {
+      var map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down' };
+      if (map[e.key]) { e.preventDefault(); slide(map[e.key]); }
+    });
+    K.on('newpz', new2048);
+    K.on('undo', function () {
+      var u = undo2048.pop();
+      if (u) { b2048 = u.b; score = u.s; render2048(); } else K.toast('Nothing to undo');
+    });
+    new2048();
+    K.store.get('best2048').then(function (b) { if (typeof b === 'number') { best = b; render2048(); } });
+    return;
+  }
+
+  // =========================================================================
+  // MINESWEEPER (9x9, safe first tap, flood fill)
+  // =========================================================================
+  if (subject === 'minesweeper') {
+    var ROWS = 9, TOTAL = 81, MINES = 10;
+    var mine = [], open = [], flag = [], adj = [], flagMode = false, firstTap = true, ended = false, mSec = 0;
+    boardEl.className = 'pz-board pz-mines';
+    padEl.className = 'pz-pad';
+    var digBtn = document.createElement('button'); digBtn.type = 'button'; digBtn.className = 'pp-btn on'; digBtn.textContent = '⛏️ Dig';
+    var flgBtn = document.createElement('button'); flgBtn.type = 'button'; flgBtn.className = 'pp-btn'; flgBtn.textContent = '🚩 Flag';
+    digBtn.addEventListener('click', function () { flagMode = false; digBtn.classList.add('on'); flgBtn.classList.remove('on'); });
+    flgBtn.addEventListener('click', function () { flagMode = true; flgBtn.classList.add('on'); digBtn.classList.remove('on'); });
+    padEl.appendChild(digBtn); padEl.appendChild(flgBtn);
+    var mCells = [];
+    for (var i = 0; i < TOTAL; i++) {
+      var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pz-mcell';
+      (function (idx) {
+        mb.addEventListener('click', function () { tapMineCell(idx, flagMode); });
+        mb.addEventListener('contextmenu', function (e) { e.preventDefault(); tapMineCell(idx, true); });
+      })(i);
+      boardEl.appendChild(mb); mCells.push(mb);
+    }
+    function neighbors(idx) {
+      var r = Math.floor(idx / ROWS), c = idx % ROWS, list = [];
+      for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        var nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < ROWS) list.push(nr * ROWS + nc);
+      }
+      return list;
+    }
+    function placeMines(safeIdx) {
+      var banned = new Set([safeIdx].concat(neighbors(safeIdx)));
+      var pool = shuffle(Array.from({ length: TOTAL }, function (_, i) { return i; }).filter(function (i) { return !banned.has(i); }));
+      for (var k = 0; k < MINES; k++) mine[pool[k]] = true;
+      for (var i = 0; i < TOTAL; i++) adj[i] = neighbors(i).filter(function (n) { return mine[n]; }).length;
+    }
+    function flood(start) {
+      var q = [start];
+      while (q.length) {
+        var cur = q.pop();
+        if (open[cur] || flag[cur]) continue;
+        open[cur] = true;
+        if (adj[cur] === 0 && !mine[cur]) neighbors(cur).forEach(function (n) { if (!open[n]) q.push(n); });
+      }
+    }
+    function renderMines() {
+      var flags = 0;
+      for (var i = 0; i < TOTAL; i++) {
+        if (flag[i]) flags++;
+        var cell = mCells[i];
+        cell.classList.toggle('open', !!open[i]);
+        cell.classList.toggle('boom', !!open[i] && !!mine[i]);
+        cell.textContent = open[i] ? (mine[i] ? '💣' : adj[i] ? String(adj[i]) : '') : (flag[i] ? '🚩' : '');
+      }
+      if (leftEl) leftEl.textContent = '💣 ' + (MINES - flags);
+      if (midEl) midEl.textContent = flagMode ? 'FLAG MODE' : 'DIG MODE';
+      if (rightEl) rightEl.textContent = fmtTime(mSec);
+    }
+    function tapMineCell(idx, asFlag) {
+      if (ended || open[idx]) return;
+      K.audio();
+      if (asFlag) { flag[idx] = !flag[idx]; renderMines(); K.haptic('light'); return; }
+      if (flag[idx]) return;
+      if (firstTap) { firstTap = false; placeMines(idx); }
+      if (mine[idx]) {
+        ended = true;
+        for (var i = 0; i < TOTAL; i++) if (mine[i]) open[i] = true;
+        renderMines(); K.sfx.tone(160, 0.25, 'sawtooth', 0.14, 70); K.haptic('heavy');
+        showBanner('Boom!', 'Mine triggered at ' + fmtTime(mSec), 'Try Again', newMines);
+        return;
+      }
+      flood(idx);
+      K.sfx.tone(600, 0.05, 'sine', 0.07);
+      var opened = open.filter(Boolean).length;
+      if (opened >= TOTAL - MINES) {
+        ended = true; K.sfx.chime();
+        showBanner('Field Cleared!', 'Completed in ' + fmtTime(mSec), 'Play Again', newMines);
+      }
+      renderMines();
+    }
+    function newMines() {
+      hideBanner(); mine = Array(TOTAL).fill(false); open = Array(TOTAL).fill(false); flag = Array(TOTAL).fill(false); adj = Array(TOTAL).fill(0);
+      firstTap = true; ended = false; mSec = 0; renderMines();
+    }
+    K.on('newpz', newMines);
+    setInterval(function () { if (!ended && !firstTap && !document.hidden) { mSec++; if (rightEl) rightEl.textContent = fmtTime(mSec); } }, 1000);
+    newMines();
+    return;
+  }
+
+  // =========================================================================
+  // MEMORY CARD MATCH (4x4)
+  // =========================================================================
+  var EMOJIS = ['🦊', '🚀', '⚡', '🪐', '🎹', '🧬', '💎', '🌊'];
+  var deck = [], matched = [], openIdx = [], moves = 0, locked = false, bestMoves = 0;
+  boardEl.className = 'pz-board pz-memory';
+  padEl.className = 'pz-pad';
+  var memBtns = [];
+  for (var i = 0; i < 16; i++) {
+    var cb = document.createElement('button'); cb.type = 'button'; cb.className = 'pz-card';
+    (function (idx) { cb.addEventListener('click', function () { flipCard(idx); }); })(i);
+    boardEl.appendChild(cb); memBtns.push(cb);
+  }
+  function renderMem() {
+    for (var i = 0; i < 16; i++) {
+      var up = matched[i] || openIdx.indexOf(i) >= 0;
+      memBtns[i].classList.toggle('up', up);
+      memBtns[i].classList.toggle('hit', !!matched[i]);
+      memBtns[i].textContent = up ? deck[i] : '?';
+    }
+    if (leftEl) leftEl.textContent = 'MOVES ' + moves;
+    if (midEl) midEl.textContent = 'PAIRS ' + (matched.filter(Boolean).length / 2) + '/8';
+    if (rightEl) rightEl.textContent = bestMoves ? 'BEST ' + bestMoves : 'MATCH ALL';
+  }
+  function flipCard(idx) {
+    if (locked || matched[idx] || openIdx.indexOf(idx) >= 0) return;
+    K.audio(); K.sfx.tone(520, 0.05, 'triangle', 0.07);
+    openIdx.push(idx); renderMem();
+    if (openIdx.length < 2) return;
+    moves++;
+    var a = openIdx[0], b = openIdx[1];
+    if (deck[a] === deck[b]) {
+      matched[a] = true; matched[b] = true; openIdx = [];
+      K.sfx.tone(880, 0.1, 'sine', 0.12); K.haptic('medium'); renderMem();
+      if (matched.every(Boolean)) {
+        if (!bestMoves || moves < bestMoves) { bestMoves = moves; K.store.set('bestMem', bestMoves); }
+        K.sfx.chime();
+        showBanner('All Pairs Matched!', moves + ' moves', 'Play Again', newMem);
+      }
+    } else {
+      locked = true;
+      setTimeout(function () { openIdx = []; locked = false; renderMem(); }, 520);
+    }
+  }
+  function newMem() {
+    hideBanner(); deck = shuffle(EMOJIS.concat(EMOJIS)); matched = Array(16).fill(false); openIdx = []; moves = 0; locked = false; renderMem();
+  }
+  K.on('newpz', newMem);
+  K.store.get('bestMem').then(function (b) { if (typeof b === 'number' && b > 0) { bestMoves = b; renderMem(); } });
+  newMem();
+  } catch (err) { K.report(err); }
+})();`;

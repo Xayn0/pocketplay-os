@@ -3,7 +3,7 @@ import type { ButtonLayout, SkillDefinition, SkillId, ToyCategory } from '../typ
 /**
  * Concrete interaction archetype the offline synthesizer knows how to build.
  */
-export type ToyArchetype = 'arcade' | 'physics' | 'music' | 'art' | 'timer' | 'converter' | 'study';
+export type ToyArchetype = 'arcade' | 'puzzle' | 'physics' | 'music' | 'art' | 'timer' | 'converter' | 'study';
 
 /**
  * Arcade mechanics that can be combined into mashups. The first detected
@@ -19,6 +19,7 @@ export type ArcadeMechanic =
   | 'gravity-flip'
   | 'obstacles';
 
+export type PuzzleSubject = 'sudoku' | '2048' | 'minesweeper' | 'memory';
 export type PhysicsSubject = 'gravity' | 'orbit' | 'pendulum' | 'walker' | 'bounce' | 'spring';
 export type AudioSubject = 'drum' | 'piano' | 'theremin' | 'beat';
 export type ArtSubject = 'mandala' | 'pixel' | 'fluid';
@@ -45,6 +46,7 @@ export interface ExtractedTraits {
   suggestedIcon: string;
   /** Explicit title requested by the user ("called X", "rename to X"). */
   explicitTitle?: string;
+  puzzleSubject?: PuzzleSubject;
   physicsSubject?: PhysicsSubject;
   audioSubject?: AudioSubject;
   artSubject?: ArtSubject;
@@ -207,6 +209,11 @@ const ARCHETYPE_SIGNALS: Record<ToyArchetype, Weighted[]> = {
     [/\bgames?\b/, 3], [/\barcade\b/, 4], [/\bplay(?:able|er)?\b/, 1], [/\bscore\b/, 2], [/\blevels?\b/, 1],
     [/\benem(?:y|ies)\b/, 3], [/\bboss\b/, 2], [/\brunner\b/, 3], [/\bjump(?:ing)?\b/, 2], [/\bplatformer\b/, 4],
     [/\bpong\b/, 4], [/\bspace ?ship\b/, 3], [/\bpower-?ups?\b/, 3], [/\blives\b/, 2], [/\bcoins?\b/, 2],
+  ],
+  puzzle: [
+    [/\bs[ou]dok[ou]\b/, 10], [/\b9\s*x\s*9\b/, 6], [/\b2048\b/, 10], [/\bmines? ?sweeper\b/, 10],
+    [/\bmemory\s*(?:game|match|cards?)\b|\bmatching\s*(?:cards?|pairs?)\b/, 9],
+    [/\bpuzzles?\b/, 6], [/\bboard ?games?\b|\bnumber ?puzzle\b|\blogic ?puzzle\b/, 5], [/\bminefield\b/, 5],
   ],
   physics: [
     [/\bphysics\b/, 4], [/\bgravity\b/, 2], [/\borbit(?:s|al|ing)?\b/, 4], [/\bplanets?\b/, 3], [/\bpendul(?:um|ums|a)\b/, 5],
@@ -462,6 +469,14 @@ export function detectExplicitTitle(prompt: string): string | undefined {
     .join(' ');
 }
 
+export function detectPuzzleSubject(lower: string): PuzzleSubject | undefined {
+  if (/\bs[ou]dok[ou]|\b9\s*x\s*9\b|\bnumber ?puzzle\b/.test(lower)) return 'sudoku';
+  if (/\b2048\b|\bsliding ?tile|\bmerge ?tile/.test(lower)) return '2048';
+  if (/\bmines? ?sweeper|\bminefield\b|\bmines?\b/.test(lower)) return 'minesweeper';
+  if (/\bmemory\b|\bmatching\b|\bpairs\b|\bflip ?card/.test(lower)) return 'memory';
+  return undefined;
+}
+
 export function detectPhysicsSubject(lower: string): PhysicsSubject | undefined {
   if (/\bpendul/.test(lower)) return 'pendulum';
   if (/\brobot|\bwalk(?:er|ers|ing)\b|\bcreatures?\b|\blegs?\b/.test(lower)) return 'walker';
@@ -515,7 +530,7 @@ export function detectStudyTopic(lower: string): string | undefined {
 }
 
 function scoreArchetypes(lower: string, mechanics: ArcadeMechanic[]): Record<ToyArchetype, number> {
-  const scores = { arcade: 0, physics: 0, music: 0, art: 0, timer: 0, converter: 0, study: 0 } as Record<ToyArchetype, number>;
+  const scores = { arcade: 0, puzzle: 0, physics: 0, music: 0, art: 0, timer: 0, converter: 0, study: 0 } as Record<ToyArchetype, number>;
   for (const key of Object.keys(ARCHETYPE_SIGNALS) as ToyArchetype[]) {
     for (const [re, w] of ARCHETYPE_SIGNALS[key]) if (re.test(lower)) scores[key] += w;
   }
@@ -536,7 +551,9 @@ const CATEGORY_TO_ARCHETYPE: Record<ToyCategory, ToyArchetype> = {
 
 export function archetypeToCategory(archetype: ToyArchetype): ToyCategory {
   switch (archetype) {
-    case 'arcade': return 'game';
+    case 'arcade':
+    case 'puzzle':
+      return 'game';
     case 'physics': return 'physics';
     case 'music': return 'music';
     case 'art': return 'art';
@@ -564,6 +581,12 @@ function suggestTitleAndIcon(t: Omit<ExtractedTraits, 'suggestedTitle' | 'sugges
       const others = t.mechanics.filter((m) => m !== prim);
       if (others.length) return [`${MECHANIC_WORD[prim]} ${MECHANIC_WORD[others[0]]}`, MECHANIC_ICON[prim]];
       return [MECHANIC_SOLO_TITLE[prim], MECHANIC_ICON[prim]];
+    }
+    case 'puzzle': {
+      const map: Record<PuzzleSubject, [string, string]> = {
+        sudoku: ['Sudoku 9×9', '🔢'], '2048': ['2048 Merge', '🧩'], minesweeper: ['Minesweeper', '💣'], memory: ['Memory Match', '🃏'],
+      };
+      return map[t.puzzleSubject ?? 'sudoku'];
     }
     case 'physics': {
       const map: Record<PhysicsSubject, [string, string]> = {
@@ -637,6 +660,7 @@ export function extractTraits(prompt: string, categoryHint?: ToyCategory): Extra
     }
   }
 
+  const puzzleSubject = archetype === 'puzzle' ? detectPuzzleSubject(lower) ?? 'sudoku' : undefined;
   const physicsSubject = archetype === 'physics'
     ? detectPhysicsSubject(lower) ?? (categoryHint === 'ai-sim' ? 'walker' : 'gravity')
     : undefined;
@@ -661,6 +685,7 @@ export function extractTraits(prompt: string, categoryHint?: ToyCategory): Extra
     customModes: modes.added,
     removedModes: modes.removed,
     explicitTitle,
+    puzzleSubject,
     physicsSubject,
     audioSubject,
     artSubject,
@@ -677,6 +702,7 @@ export function extractTraits(prompt: string, categoryHint?: ToyCategory): Extra
 
 const ARCHETYPE_SKILL: Record<ToyArchetype, SkillId> = {
   arcade: 'arcade-2d',
+  puzzle: 'utility-studio',
   physics: 'physics-sandbox',
   music: 'audio-synth',
   art: 'canvas-art',
@@ -691,9 +717,11 @@ const ARCHETYPE_SKILL: Record<ToyArchetype, SkillId> = {
 export function routeSkills(prompt: string, categoryHint?: ToyCategory): RouteResult {
   const traits = extractTraits(prompt, categoryHint);
   const skills: SkillId[] = ['mobile-os-ux', 'personal-customizer', ARCHETYPE_SKILL[traits.archetype]];
-  if (traits.archetype === 'arcade' || traits.archetype === 'timer' || traits.wantsSfx) skills.push('audio-synth');
+  if (traits.archetype === 'arcade' || traits.archetype === 'puzzle' || traits.archetype === 'timer' || traits.wantsSfx) {
+    skills.push('audio-synth');
+  }
   if (traits.archetype === 'physics' && /\b(?:draw|paint|trails?)\b/.test(prompt.toLowerCase())) skills.push('canvas-art');
-  if (['arcade', 'music', 'timer', 'converter', 'study'].includes(traits.archetype)) skills.push('offline-vault');
+  if (['arcade', 'puzzle', 'music', 'timer', 'converter', 'study'].includes(traits.archetype)) skills.push('offline-vault');
   const unique = skills.filter((s, i) => skills.indexOf(s) === i);
   const category: ToyCategory = categoryHint === 'ai-sim' && traits.archetype === 'physics'
     ? 'ai-sim'

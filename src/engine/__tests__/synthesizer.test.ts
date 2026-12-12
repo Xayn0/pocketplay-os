@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BuildProgressEvent, ToyApp } from '../../types/os';
 import {
   SKILL_REGISTRY,
+  buildCompactPollinationsPrompt,
   buildSkillSystemPrompt,
   evolveToy,
   extractHtmlFromModelOutput,
@@ -186,6 +187,7 @@ async function runToy(html: string, opts: { bridge?: boolean } = {}): Promise<Do
 
 const ARCHETYPE_PROMPTS: Array<[string, string]> = [
   ['arcade', 'flappy bird + angry birds mashup game with high scores'],
+  ['puzzle', 'playable 9x9 sudoku puzzle with notes'],
   ['physics', 'robot walker physics sandbox with springs'],
   ['music', 'drum machine beat sequencer with a synth'],
   ['art', 'mandala symmetry drawing toy'],
@@ -273,6 +275,19 @@ describe('routeSkills', () => {
     expect(study.traits.archetype).toBe('study');
     expect(study.traits.studyTopic).toBe('French');
     expect(study.traits.suggestedTitle).toBe('French Flashcards');
+  });
+
+  it('routes puzzle prompts ("sodoku game", 2048, minesweeper, memory) to puzzle archetype instead of arcade', () => {
+    const sodoku = routeSkills('sodoku game');
+    expect(sodoku.category).toBe('game');
+    expect(sodoku.traits.archetype).toBe('puzzle');
+    expect(sodoku.traits.puzzleSubject).toBe('sudoku');
+    expect(sodoku.traits.suggestedTitle).toBe('Sudoku 9×9');
+    expect(sodoku.skills).toContain('utility-studio');
+
+    expect(routeSkills('make me a 2048 tile game').traits).toMatchObject({ archetype: 'puzzle', puzzleSubject: '2048' });
+    expect(routeSkills('minesweeper board').traits).toMatchObject({ archetype: 'puzzle', puzzleSubject: 'minesweeper' });
+    expect(routeSkills('memory matching cards game').traits).toMatchObject({ archetype: 'puzzle', puzzleSubject: 'memory' });
   });
 
   it('extracts personalization traits', () => {
@@ -396,14 +411,22 @@ describe('synthesizeToy', () => {
     expectSafeAndValid(html);
   });
 
-  it('falls back to builtin-smart when a provider fails', async () => {
+  it('throws on remote provider failures by default and falls back only when allowOfflineFallback is true', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('connection refused'));
     vi.stubGlobal('fetch', fetchMock);
     try {
+      await expect(
+        synthesizeToy({
+          prompt: 'pendulum lab',
+          provider: { mode: 'ollama', endpoint: 'http://localhost:11434' },
+        }),
+      ).rejects.toThrow(/connection refused/);
+
       const events: BuildProgressEvent[] = [];
       const app = await synthesizeToy({
         prompt: 'pendulum lab',
         provider: { mode: 'ollama', endpoint: 'http://localhost:11434' },
+        allowOfflineFallback: true,
         onProgress: (e) => events.push(e),
       });
       expect(fetchMock).toHaveBeenCalled();
@@ -416,7 +439,7 @@ describe('synthesizeToy', () => {
     }
   });
 
-  it('uses provider output when it passes verification and rejects unsafe output', async () => {
+  it('auto-shims localStorage cleanly while hard-rejecting eval() on remote output', async () => {
     const good = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>body{touch-action:manipulation}</style></head><body><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
     const claudeFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ content: [{ type: 'text', text: '```html\n' + good + '\n```' }], stop_reason: 'end_turn' }), { status: 200 }));
     vi.stubGlobal('fetch', claudeFetch);
@@ -432,19 +455,39 @@ describe('synthesizeToy', () => {
       vi.unstubAllGlobals();
     }
 
-    const unsafe = good.replace('window.PocketPlay && window.PocketPlay.reportError;', 'localStorage.setItem("a","b")');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: unsafe } }] }), { status: 200 })));
+    // Raw localStorage inside remote LLM output is auto-shimmed rather than failing the build!
+    const withLocalStorage = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>body{touch-action:manipulation}</style></head><body><main>Saved</main><script>localStorage.setItem("a","b");</script></body></html>';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: withLocalStorage } }] }), { status: 200 })));
     try {
-      const app = await synthesizeToy({ prompt: 'snake game', provider: { mode: 'openai', apiKey: 'k' } });
-      expect(latestHtml(app)).not.toMatch(/localStorage/);
-      expect(app.versions[0].changelog).toMatch(/failed verification/);
+      const app = await synthesizeToy({ prompt: 'sudoku scorer', provider: { mode: 'openai', apiKey: 'k' } });
+      expect(latestHtml(app)).toContain('__pp_localStorage');
+      expect(latestHtml(app)).toContain('<main>Saved</main>');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // Hard sandbox escapes (eval) remain blocked and throw without silent fallback unless requested.
+    const unsafeEval = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"></head><body><main>bad</main><script>eval("1+1");</script></body></html>';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: unsafeEval } }] }), { status: 200 })));
+    try {
+      await expect(
+        synthesizeToy({ prompt: 'snake game', provider: { mode: 'openai', apiKey: 'k' } }),
+      ).rejects.toThrow(/failed verification/);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('reports a missing BYOK key as a fallback note', async () => {
-    const app = await synthesizeToy({ prompt: 'drum machine', provider: { mode: 'gemini' } });
+  it('rejects a missing BYOK key by default and allows opt-in fallback with note', async () => {
+    await expect(
+      synthesizeToy({ prompt: 'drum machine', provider: { mode: 'gemini' } }),
+    ).rejects.toThrow(/API key is required/);
+
+    const app = await synthesizeToy({
+      prompt: 'drum machine',
+      provider: { mode: 'gemini' },
+      allowOfflineFallback: true,
+    });
     expect(app.versions[0].changelog).toMatch(/API key is required/);
     expectSafeAndValid(latestHtml(app));
   });
@@ -457,6 +500,7 @@ describe('synthesizeToy', () => {
 describe('generated toy runtime', () => {
   const SMOKE = [
     ...ARCHETYPE_PROMPTS.map(([, p]) => p),
+    'sodoku game', '2048 sliding tile game', 'minesweeper game', 'memory matching cards',
     'dodger + gravity flip with meteors', 'brick breaker + shooter + dodge bombs', 'snake + shooter with obstacles and powerups',
     'slingshot targets game', 'space shooter + flappy + snake', 'orbit planets sandbox', 'double pendulum', 'bouncy balls',
     'jelly spring blobs', 'piano keys', 'theremin pad', 'pixel art', 'glow fluid painter', 'countdown timer',
@@ -634,10 +678,18 @@ describe('providers', () => {
     expect(extractHtmlFromModelOutput('Here: <html><body>x</body></html> done')).toBe('<html><body>x</body></html>');
   });
 
-  it('calls Pollinations keyless endpoint without an API key and labels the changelog', async () => {
+  it('calls Pollinations with compact prompt, surfaces 402/length errors, and avoids burning a retry call', async () => {
+    const compact = buildCompactPollinationsPrompt('sodoku game', {
+      title: 'Sudoku 9×9', icon: '🔢', badgeColor: '#22d3ee', buttonLayout: 'bottom', creatorName: 'Xayn', customModes: ['Hard'],
+      palette: { id: 'midnight-neon', name: 'Midnight Neon', primary: '#22d3ee', secondary: '#a855f7', bg: '#090d1a', surface: '#11182c', text: '#f8fafc', mode: 'dark' },
+    });
+    expect(compact.length).toBeLessThan(850);
+    expect(compact).toContain('HARD LIMIT');
+    expect(compact).toContain('Made for Xayn');
+
     const good = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter"><style>body{touch-action:manipulation}</style></head><body><main>Poll</main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
     const pollFetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ choices: [{ message: { content: good } }] }), { status: 200 }),
+      new Response(JSON.stringify({ choices: [{ message: { content: good }, finish_reason: 'stop' }] }), { status: 200 }),
     );
     vi.stubGlobal('fetch', pollFetch);
     try {
@@ -646,11 +698,43 @@ describe('providers', () => {
       const [url, init] = pollFetch.mock.calls[0];
       expect(url).toBe('https://text.pollinations.ai/openai');
       expect(init.headers['Authorization']).toBeUndefined();
-      expect(JSON.parse(init.body).model).toBe('openai');
-      // External Google Fonts <link href> is auto-repaired without failing verification!
+      const body = JSON.parse(init.body);
+      expect(body.model).toBe('openai');
+      expect(body.messages[0].content).toContain('HARD LIMIT');
       expect(latestHtml(app)).not.toContain('fonts.googleapis.com');
       expect(latestHtml(app)).toContain('<main>Poll</main>');
       expect(app.versions[0].changelog).toContain('Built with Free Open AI (Pollinations)');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // 402 cooldown surfaces clearly and never silently triggers an instant retry.
+    const rateFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: 'Free limit reached. Retry after 22s' } }), { status: 402 }),
+    );
+    vi.stubGlobal('fetch', rateFetch);
+    try {
+      await expect(
+        synthesizeToy({ prompt: 'sodoku game', provider: { mode: 'pollinations' } }),
+      ).rejects.toThrow(/Retry after 22s/);
+      expect(rateFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // Truncated finish_reason='length' throws cleanly instead of looping.
+    const truncFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: '<!DOCTYPE html><html><body><div>cut' }, finish_reason: 'length' }] }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', truncFetch);
+    try {
+      await expect(
+        synthesizeToy({ prompt: 'sodoku game', provider: { mode: 'pollinations' } }),
+      ).rejects.toThrow(/1,500-token anonymous cap/);
+      expect(truncFetch).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -681,8 +765,8 @@ describe('providers', () => {
     }
   });
 
-  it('performs 1 targeted self-repair retry when remote LLM output fails verification', async () => {
-    const broken = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"></head><body><script>localStorage.setItem("x", "1");</script></body></html>';
+  it('performs 1 targeted self-repair retry on remote providers (e.g. OpenRouter) when verification fails', async () => {
+    const broken = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"></head><body><main>Broken</main><script>eval("1+1");</script></body></html>';
     const fixed = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>body{touch-action:manipulation}</style></head><body><main>Fixed!</main><script>window.PocketPlay && window.PocketPlay.storage.set("x", "1"); window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
     const retryFetch = vi
       .fn()
@@ -690,12 +774,42 @@ describe('providers', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: fixed } }] }), { status: 200 }));
     vi.stubGlobal('fetch', retryFetch);
     try {
-      const app = await synthesizeToy({ prompt: 'clicker', provider: { mode: 'pollinations' } });
+      const app = await synthesizeToy({ prompt: 'clicker', provider: { mode: 'openrouter', apiKey: 'sk-or-v1-test' } });
       expect(retryFetch).toHaveBeenCalledTimes(2);
       const secondBody = JSON.parse(retryFetch.mock.calls[1][1].body);
-      expect(secondBody.messages[1].content).toContain('localStorage');
+      expect(secondBody.messages[1].content).toContain('eval');
       expect(latestHtml(app)).toContain('<main>Fixed!</main>');
       expect(app.versions[0].changelog).toContain('self-repair retry');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('supports Puter Free AI with both normalized string and array content formats', async () => {
+    const html1 = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>body{touch-action:manipulation}</style></head><body><main>Sudoku</main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
+    const chatStr = vi.fn().mockResolvedValue({ message: { content: html1 } });
+    vi.stubGlobal('puter', { ai: { chat: chatStr } });
+    try {
+      const app = await synthesizeToy({
+        prompt: 'sodoku game',
+        provider: { mode: 'puter', model: 'claude-sonnet-4' },
+      });
+      expect(chatStr).toHaveBeenCalledTimes(1);
+      expect(chatStr.mock.calls[0][1]).toEqual({ model: 'claude-sonnet-4', stream: false });
+      expect(latestHtml(app)).toContain('<main>Sudoku</main>');
+      expect(app.versions[0].changelog).toContain('Built with Puter Free AI');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const html2 = html1.replace('<main>Sudoku</main>', '<main>ArrayPuter</main>');
+    const chatArr = vi.fn().mockResolvedValue({
+      message: { content: [{ type: 'text', text: html2.slice(0, 40) }, { type: 'text', text: html2.slice(40) }] },
+    });
+    vi.stubGlobal('puter', { ai: { chat: chatArr } });
+    try {
+      const app = await synthesizeToy({ prompt: '2048 game', provider: { mode: 'puter' } });
+      expect(latestHtml(app)).toContain('<main>ArrayPuter</main>');
     } finally {
       vi.unstubAllGlobals();
     }
