@@ -230,3 +230,48 @@ test('creating "sodoku game" builds a playable 9x9 Sudoku puzzle and AI errors n
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: `${SCREENSHOT_DIR}/sudoku-${testInfo.project.name}.png` });
 });
+
+test('creating "make me a pdf reader" with Pollinations names it PDF Reader and Customize preserves its code', async ({
+  page,
+}, testInfo) => {
+  await openHome(page);
+
+  const customPdfHtml =
+    '<!DOCTYPE html><html data-theme-mode="dark" data-button-layout="bottom"><head><title>PDF Workbench</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--pp-primary:#ff6d5a;--pp-bg:#141519;}body{margin:0;padding:16px;background:var(--pp-bg);color:#f3f4f6;font-family:system-ui;touch-action:manipulation}</style></head><body><main id="custom-pdf-root"><h1>PDF Workbench</h1><p id="pdf-page">Page 1 ready</p></main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
+
+  await page.route('**/text.pollinations.ai/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ choices: [{ message: { content: customPdfHtml }, finish_reason: 'stop' }] }),
+    }),
+  );
+
+  await page.getByTestId('btn-create-toy').click();
+  await expect(page.getByTestId('creator-modal')).toBeVisible();
+  await page.getByTestId('engine-chip-pollinations').click();
+  await page.getByTestId('creator-prompt-input').fill('make me a pdf reader');
+  await expect(page.getByTestId('creator-title-input')).toHaveAttribute('placeholder', /PDF Reader/);
+  await page.getByTestId('creator-submit-btn').click();
+
+  await expect(page.getByTestId('toy-runner')).toBeVisible();
+  await expect(page.getByTestId('toy-runner')).toContainText('PDF Reader');
+  await expect(page.getByTestId('toy-runner')).not.toContainText('Dodge Rush');
+
+  const frame = page.frameLocator('[data-testid="toy-runner-iframe"]');
+  await expect(frame.locator('#custom-pdf-root')).toBeVisible();
+
+  await page.getByTestId('runner-customize-btn').click();
+  const customize = page.getByTestId('customize-modal');
+  await customize.getByLabel('App Title').fill('Study PDF Reader');
+  await customize.getByRole('button', { name: /Save Changes/i }).click();
+
+  await expect(page.getByTestId('toy-runner')).toContainText('Study PDF Reader');
+  await expect(frame.locator('#custom-pdf-root')).toBeVisible();
+
+  await page.getByTestId('runner-home-btn').click();
+  await expect(page.getByTestId('os-home-screen')).toBeVisible();
+  await expect(page.locator('[data-testid="toy-card"][data-app-title="Study PDF Reader"]')).toHaveCount(1);
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/saas-home-${testInfo.project.name}.png` });
+});
