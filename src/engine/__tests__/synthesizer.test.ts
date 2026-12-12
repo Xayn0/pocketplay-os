@@ -4,9 +4,14 @@ import {
   SKILL_REGISTRY,
   buildCompactPollinationsPrompt,
   buildSkillSystemPrompt,
+  deriveTitleFromPrompt,
   evolveToy,
   extractHtmlFromModelOutput,
+  extractTitleFromHtml,
   getGuidedIntakeChips,
+  inferIconFromPrompt,
+  isAiGeneratedHtml,
+  patchCustomAppHtml,
   readBlueprint,
   routeSkills,
   synthesizeToy,
@@ -450,7 +455,8 @@ describe('synthesizeToy', () => {
       expect(init.headers['x-api-key']).toBe('sk-test');
       expect(JSON.parse(init.body).system).toContain('window.PocketPlay');
       expect(latestHtml(app)).toContain('window.PocketPlay && window.PocketPlay.reportError');
-      expect(readBlueprint(latestHtml(app))).toBeDefined();
+      expect(isAiGeneratedHtml(latestHtml(app))).toBe(true);
+      expect(readBlueprint(latestHtml(app))).toBeUndefined();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -861,5 +867,71 @@ describe('providers', () => {
       apiKey: 'user-key',
       model: 'claude-opus-4-5',
     });
+  });
+
+  it('derives accurate domain titles and semantic icons for arbitrary apps without Dodge Rush fallback', async () => {
+    expect(deriveTitleFromPrompt('make me a pdf reader with dark mode')).toBe('PDF Reader');
+    expect(deriveTitleFromPrompt('build me a chess game for Xayn')).toBe('Chess Game');
+    expect(deriveTitleFromPrompt('create an expense tracker with monthly charts')).toBe('Expense Tracker');
+    expect(deriveTitleFromPrompt('markdown notes app')).toBe('Markdown Notes');
+    expect(deriveTitleFromPrompt('tic tac toe')).toBe('Tic Tac Toe');
+
+    const cases: Array<[string, string, string, string]> = [
+      ['make me a pdf reader', 'PDF Reader', 'file-text', 'utility'],
+      ['make me a chess game', 'Chess Game', 'crown', 'game'],
+      ['expense tracker with charts', 'Expense Tracker', 'wallet', 'utility'],
+      ['markdown notes app', 'Markdown Notes', 'file-text', 'utility'],
+      ['tic tac toe', 'Tic Tac Toe', 'grid', 'game'],
+    ];
+    for (const [prompt, expectedTitle, expectedIcon, expectedCategory] of cases) {
+      const r = routeSkills(prompt);
+      expect(r.traits.matchedKnownArchetype).toBe(false);
+      expect(r.traits.suggestedTitle).toBe(expectedTitle);
+      expect(r.traits.suggestedTitle).not.toBe('Dodge Rush');
+      expect(r.traits.suggestedIcon).toBe(expectedIcon);
+      expect(r.category).toBe(expectedCategory);
+      expect(r.skills).not.toContain('arcade-2d');
+    }
+
+    expect(inferIconFromPrompt('pomodoro timer', 'timer', true)).toBe('timer');
+    expect(extractTitleFromHtml('<title>LedgerFlow Tracker</title>')).toBe('LedgerFlow Tracker');
+    expect(extractTitleFromHtml('<title>Untitled</title>')).toBeUndefined();
+    expect(extractTitleFromHtml('<title>Dodge Rush</title>')).toBeUndefined();
+
+    // Remote AI HTML preserves custom code cleanly on Customize and blocks destructive offline evolve
+    const customPdfHtml =
+      '<!DOCTYPE html><html data-theme-mode="dark" data-button-layout="bottom"><head><title>Custom PDF</title><meta name="viewport" content="width=device-width"><style>:root{--pp-primary:#ff6d5a;--pp-bg:#141519;}body{touch-action:manipulation}</style></head><body><main id="pdf-viewer">Reader Ready</main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
+    const pdfFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: customPdfHtml }, finish_reason: 'stop' }] }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', pdfFetch);
+    try {
+      const pdfApp = await synthesizeToy({
+        prompt: 'make me a pdf reader',
+        provider: { mode: 'pollinations' },
+      });
+      expect(pdfApp.customization.title).toBe('PDF Reader');
+      expect(pdfApp.customization.icon).toBe('file-text');
+      expect(pdfApp.versions[0].changelog).not.toContain('Dodger');
+      expect(isAiGeneratedHtml(latestHtml(pdfApp))).toBe(true);
+      expect(readBlueprint(latestHtml(pdfApp))).toBeUndefined();
+
+      const patched = patchCustomAppHtml(latestHtml(pdfApp), {
+        ...pdfApp.customization,
+        title: 'My PDF Pro',
+        buttonLayout: 'top',
+      });
+      expect(patched).toContain('<title>My PDF Pro</title>');
+      expect(patched).toContain('id="pdf-viewer"');
+      expect(patched).toContain('data-button-layout="top"');
+
+      await expect(
+        evolveToy(pdfApp, 'add dark theme', { provider: { mode: 'builtin-smart' } }),
+      ).rejects.toThrow(/built with live AI/i);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

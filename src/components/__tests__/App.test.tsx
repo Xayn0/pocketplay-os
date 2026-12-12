@@ -333,4 +333,56 @@ describe('PocketPlay OS UI', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('names AI-generated arbitrary apps cleanly, preserves AI HTML across Customize, and limits hosted studio menus', async () => {
+    const customPdfHtml =
+      '<!DOCTYPE html><html data-theme-mode="dark" data-button-layout="bottom"><head><title>PDF Workbench</title><meta name="viewport" content="width=device-width"><style>:root{--pp-primary:#ff6d5a;--pp-bg:#141519;}body{touch-action:manipulation}</style></head><body><main id="pdf-workspace">Page 1 of 4</main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
+    const pollFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: customPdfHtml }, finish_reason: 'stop' }] }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', pollFetch);
+    try {
+      render(<App />);
+
+      // Hosted studio quick menu only offers Launch Studio, Open Full Tab, and Remove (no Customize/Evolve/Time Machine).
+      fireEvent.click(screen.getByTestId('toy-menu-mujoco-rl-3d'));
+      const studioMenu = screen.getByRole('menu');
+      expect(within(studioMenu).getByRole('menuitem', { name: /Launch Studio/i })).toBeInTheDocument();
+      expect(within(studioMenu).getByRole('menuitem', { name: /Open Full Tab/i })).toBeInTheDocument();
+      expect(within(studioMenu).queryByRole('menuitem', { name: /Customize/i })).not.toBeInTheDocument();
+      expect(within(studioMenu).queryByRole('menuitem', { name: /Time Machine/i })).not.toBeInTheDocument();
+
+      // Creating an unmatched arbitrary app via Pollinations names it "PDF Reader" (NEVER "Dodge Rush").
+      fireEvent.click(screen.getByTestId('btn-create-toy'));
+      fireEvent.click(screen.getByTestId('engine-chip-pollinations'));
+      fireEvent.change(screen.getByTestId('creator-prompt-input'), {
+        target: { value: 'make me a pdf reader' },
+      });
+      fireEvent.click(screen.getByTestId('creator-submit-btn'));
+
+      const runnerFrame = await screen.findByTestId('toy-runner-iframe', {}, { timeout: 5000 });
+      const runner = screen.getByTestId('toy-runner');
+      expect(runner).toHaveTextContent('PDF Reader');
+      expect(runner).not.toHaveTextContent('Dodge Rush');
+      expect(runnerFrame.getAttribute('srcdoc') ?? '').toContain('id="pdf-workspace"');
+
+      // Customizing title updates v2 without destroying the custom AI HTML.
+      fireEvent.click(screen.getByTestId('runner-customize-btn'));
+      const modal = screen.getByTestId('customize-modal');
+      fireEvent.change(within(modal).getByLabelText('App Title'), { target: { value: 'My PDF Pro' } });
+      fireEvent.click(within(modal).getByRole('button', { name: /Save Changes/i }));
+
+      await waitFor(() => {
+        const updatedFrame = screen.getByTestId('toy-runner-iframe');
+        const updatedSrc = updatedFrame.getAttribute('srcdoc') ?? '';
+        expect(screen.getByTestId('toy-runner')).toHaveTextContent('My PDF Pro');
+        expect(updatedSrc).toContain('id="pdf-workspace"');
+        expect(updatedSrc).toContain('<title>My PDF Pro</title>');
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
