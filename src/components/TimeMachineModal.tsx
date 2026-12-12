@@ -14,25 +14,25 @@ export function TimeMachineModal({ app, onClose, onRestoreVersion }: TimeMachine
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-md p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Time Machine Version History"
     >
       <div
         data-testid="timemachine-modal"
-        className="w-full sm:max-w-xl max-h-[88vh] rounded-t-3xl sm:rounded-3xl os-glass-strong text-slate-100 shadow-2xl flex flex-col overflow-hidden border border-white/15"
+        className="w-full sm:max-w-xl max-h-[88vh] rounded-t-2xl sm:rounded-xl bg-[#1a1b20] border border-[#2f323e] text-slate-100 shadow-2xl flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-[#2b2e38] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="h-9 w-9 rounded-2xl bg-emerald-400/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center">
-              <History size={19} />
+            <span className="h-8 w-8 rounded-lg bg-[#23252d] border border-[#323642] text-emerald-400 flex items-center justify-center">
+              <History size={16} />
             </span>
             <div>
-              <h2 className="text-base font-bold leading-tight">Time Machine</h2>
+              <h2 className="text-sm sm:text-base font-semibold leading-tight">Version History</h2>
               <p className="text-xs text-slate-400">
                 {app.customization.title} · {app.versions.length}{' '}
-                {app.versions.length === 1 ? 'immutable snapshot' : 'immutable snapshots'}
+                {app.versions.length === 1 ? 'snapshot' : 'snapshots'}
               </p>
             </div>
           </div>
@@ -40,9 +40,9 @@ export function TimeMachineModal({ app, onClose, onRestoreVersion }: TimeMachine
             type="button"
             onClick={onClose}
             aria-label="Close Time Machine"
-            className="h-9 w-9 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer"
+            className="h-8 w-8 rounded-md bg-[#23252d] hover:bg-[#2d303a] border border-white/8 flex items-center justify-center cursor-pointer"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
@@ -62,15 +62,15 @@ export function TimeMachineModal({ app, onClose, onRestoreVersion }: TimeMachine
                     onRestoreVersion(v.version);
                   }
                 }}
-                className={`w-full rounded-2xl p-3.5 border text-left transition cursor-pointer ${
+                className={`w-full rounded-lg p-3.5 border text-left transition cursor-pointer ${
                   isActive
-                    ? 'bg-emerald-500/12 border-emerald-400/50 shadow-md shadow-emerald-500/10'
-                    : 'bg-slate-900/65 border-white/10 hover:bg-white/10 hover:border-cyan-400/40'
+                    ? 'bg-emerald-500/8 border-emerald-500/40'
+                    : 'bg-[#22242c] border-[#2e323d] hover:bg-[#282b35] hover:border-[#424656]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-2 py-0.5 rounded-lg bg-slate-950/90 border border-white/15 font-mono text-xs font-bold text-cyan-300">
+                    <span className="px-2 py-0.5 rounded bg-[#141519] border border-white/10 font-mono text-xs font-semibold text-slate-100">
                       v{v.version}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
@@ -82,16 +82,16 @@ export function TimeMachineModal({ app, onClose, onRestoreVersion }: TimeMachine
                         minute: '2-digit',
                       })}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300">
+                    <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
                       <ShieldCheck size={11} />
                       {v.verificationScore}/100
                     </span>
-                    <span className="text-[11px] text-slate-400">{formatBytes(v.sizeBytes)}</span>
+                    <span className="text-[11px] font-mono text-slate-400">{formatBytes(v.sizeBytes)}</span>
                   </div>
 
                   {isActive ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/20 text-emerald-200 text-[11px] font-bold shrink-0">
-                      <CheckCircle2 size={12} />
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 text-[11px] font-medium shrink-0">
+                      <CheckCircle2 size={11} />
                       Active
                     </span>
                   ) : (
@@ -101,17 +101,17 @@ export function TimeMachineModal({ app, onClose, onRestoreVersion }: TimeMachine
                         e.stopPropagation();
                         onRestoreVersion(v.version);
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-cyan-400/20 hover:bg-cyan-400/35 text-cyan-200 border border-cyan-400/35 text-[11px] font-bold shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#2d303c] hover:bg-[#383c4b] text-slate-100 border border-white/10 text-[11px] font-medium shrink-0 cursor-pointer"
                     >
-                      <RotateCcw size={11} />
+                      <RotateCcw size={11} className="text-[#ff6d5a]" />
                       Restore
                     </button>
                   )}
                 </div>
 
-                <p className="mt-2 text-xs font-semibold text-slate-100">{v.changelog}</p>
+                <p className="mt-2 text-xs font-medium text-slate-200">{v.changelog}</p>
                 {v.prompt && (
-                  <p className="mt-1 text-[11px] text-slate-400 line-clamp-2">Prompt: “{v.prompt}”</p>
+                  <p className="mt-1 text-[11px] text-slate-400 line-clamp-2">Prompt: &ldquo;{v.prompt}&rdquo;</p>
                 )}
 
                 {v.skillsUsed.length > 0 && (
@@ -119,7 +119,7 @@ export function TimeMachineModal({ app, onClose, onRestoreVersion }: TimeMachine
                     {v.skillsUsed.map((skillId) => (
                       <span
                         key={skillId}
-                        className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[10px] text-slate-300"
+                        className="px-2 py-0.5 rounded bg-[#191a20] border border-white/8 text-[10px] text-slate-300"
                       >
                         {SKILL_REGISTRY[skillId]?.name ?? skillId}
                       </span>

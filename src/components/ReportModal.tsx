@@ -49,22 +49,22 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-md p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Report Toy Content"
     >
       <div
         data-testid="report-modal"
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl os-glass-strong text-slate-100 shadow-2xl overflow-hidden border border-white/15"
+        className="w-full sm:max-w-md rounded-t-2xl sm:rounded-xl bg-[#1a1b20] border border-[#2f323e] text-slate-100 shadow-2xl overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-[#2b2e38] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="h-9 w-9 rounded-2xl bg-rose-500/20 border border-rose-500/35 text-rose-300 flex items-center justify-center">
-              <Flag size={18} />
+            <span className="h-8 w-8 rounded-lg bg-rose-500/12 border border-rose-500/30 text-rose-400 flex items-center justify-center">
+              <Flag size={16} />
             </span>
             <div>
-              <h2 className="text-base font-bold leading-tight">Report AI-Generated Toy</h2>
+              <h2 className="text-sm sm:text-base font-semibold leading-tight">Report App</h2>
               <p className="text-xs text-slate-400">
                 {app.customization.title} · v{app.currentVersion}
               </p>
@@ -74,21 +74,21 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close Report Modal"
-            className="h-9 w-9 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer"
+            className="h-8 w-8 rounded-md bg-[#23252d] hover:bg-[#2d303a] border border-white/8 flex items-center justify-center cursor-pointer"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
         <div className="p-5">
           {submitted ? (
             <div className="space-y-4 text-center py-2">
-              <CheckCircle2 size={40} className="mx-auto text-emerald-400" />
+              <CheckCircle2 size={36} className="mx-auto text-emerald-400" />
               <div className="space-y-1">
-                <h3 className="text-sm font-bold">Report Recorded Locally</h3>
+                <h3 className="text-sm font-semibold">Report Recorded Locally</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  PocketPlay OS runs 100% locally on your device with zero cloud servers. Your report has been saved to
-                  your local audit log, and you can immediately remove this toy from your vault below.
+                  PocketPlay OS runs locally on your device with zero cloud telemetry. Your report has been saved to your
+                  local audit log, and you can immediately remove this app below.
                 </p>
               </div>
               <div className="flex items-center justify-center gap-2 pt-1">
@@ -96,16 +96,16 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
                   <button
                     type="button"
                     onClick={() => onDeleteApp(app)}
-                    className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Trash2 size={14} />
-                    Remove This Toy
+                    <Trash2 size={13} />
+                    Remove This App
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-md bg-[#23252d] hover:bg-[#2d303a] border border-white/8 text-xs font-medium cursor-pointer"
                 >
                   Done
                 </button>
@@ -113,24 +113,24 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="rounded-xl bg-amber-500/10 border border-amber-400/25 p-3 text-[11px] text-amber-200 flex items-start gap-2">
-                <ShieldAlert size={15} className="shrink-0 mt-0.5 text-amber-300" />
+              <div className="rounded-lg bg-amber-500/10 border border-amber-500/25 p-3 text-[11px] text-amber-200 flex items-start gap-2">
+                <ShieldAlert size={14} className="shrink-0 mt-0.5 text-amber-300" />
                 <span>
-                  AI-generated mini-apps are stored strictly on your device. Flag any unwanted, infringing, or broken
-                  output to record it locally or delete the app immediately.
+                  Generated mini-apps are stored strictly on your device. Flag any unwanted or broken output to log it
+                  locally or remove the app.
                 </span>
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-slate-300">Reason</div>
+                <div className="text-xs font-medium text-slate-300">Reason</div>
                 <div className="space-y-1.5">
                   {REPORT_REASONS.map((item) => (
                     <label
                       key={item}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer ${
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-md border text-xs cursor-pointer ${
                         reason === item
-                          ? 'bg-rose-500/15 border-rose-400/50 text-rose-100'
-                          : 'bg-slate-900/60 border-white/10 text-slate-300 hover:bg-white/10'
+                          ? 'bg-rose-500/12 border-rose-400/45 text-rose-100'
+                          : 'bg-[#22242c] border-[#2e323d] text-slate-300 hover:bg-[#292c36]'
                       }`}
                     >
                       <input
@@ -147,7 +147,7 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="report-details" className="text-xs font-semibold text-slate-300">
+                <label htmlFor="report-details" className="text-xs font-medium text-slate-300">
                   Additional Details (Optional)
                 </label>
                 <textarea
@@ -156,7 +156,7 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
                   value={details}
                   onChange={(e) => setDetails(e.target.value)}
                   placeholder="Describe the issue or concern..."
-                  className="w-full rounded-xl bg-slate-900/80 border border-white/15 px-3 py-2 text-xs outline-none focus:border-rose-400/60 resize-none"
+                  className="w-full rounded-md bg-[#141519] border border-[#2f323e] px-3 py-2 text-xs outline-none focus:border-rose-400/60 resize-none"
                 />
               </div>
 
@@ -164,13 +164,13 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-xl bg-white/8 hover:bg-white/15 text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-2 rounded-md bg-[#23252d] hover:bg-[#2d303a] border border-white/8 text-xs font-medium cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs cursor-pointer"
+                  className="px-4 py-2 rounded-md bg-rose-500 hover:bg-rose-400 text-white font-semibold text-xs cursor-pointer"
                 >
                   Submit Report
                 </button>
@@ -178,13 +178,13 @@ export function ReportModal({ app, onClose, onDeleteApp }: ReportModalProps) {
             </form>
           )}
         </div>
-        <div className="px-5 py-3 border-t border-white/10 bg-slate-950/40 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="px-5 py-3 border-t border-[#2b2e38] bg-[#16171c] flex items-center justify-between text-[11px] text-slate-400">
           <span>Local on-device safety log</span>
           <a
             href="./privacy.html"
             target="_blank"
             rel="noopener noreferrer"
-            className="font-semibold text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+            className="font-medium text-[#ff8a7a] hover:underline whitespace-nowrap"
           >
             Privacy Policy ↗
           </a>

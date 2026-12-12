@@ -9,7 +9,24 @@ import {
 } from '../types/os';
 import { ToyIcon } from './HomeScreen';
 
-const ICON_PRESETS = ['flame', 'orbit', 'music', 'bot', '🚀', '🎮', '⚡', '🎨', '⏱️', '🧠', '🪐', '🌟'];
+const ICON_PRESETS = [
+  'file-text',
+  'grid',
+  'wallet',
+  'check-square',
+  'calculator',
+  'terminal',
+  'calendar',
+  'cloud',
+  'gamepad',
+  'orbit',
+  'music',
+  'bot',
+  'palette',
+  'timer',
+  'book-open',
+  'flame',
+];
 
 const LAYOUT_OPTIONS: Array<{ id: ButtonLayout; label: string; desc: string }> = [
   { id: 'bottom', label: 'Bottom', desc: 'Thumb bar at bottom' },
@@ -66,25 +83,22 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-md p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Customize Toy"
     >
       <div
         data-testid="customize-modal"
-        className="w-full sm:max-w-xl max-h-[92vh] rounded-t-3xl sm:rounded-3xl os-glass-strong text-slate-100 shadow-2xl flex flex-col overflow-hidden border border-white/15"
+        className="w-full sm:max-w-xl max-h-[92vh] rounded-t-2xl sm:rounded-xl bg-[#1a1b20] border border-[#2f323e] text-slate-100 shadow-2xl flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-[#2b2e38] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span
-              className="h-9 w-9 rounded-2xl flex items-center justify-center text-white shadow-lg"
-              style={{ background: `linear-gradient(135deg, ${palette.primary}, ${palette.secondary})` }}
-            >
-              <ToyIcon icon={icon} size={18} />
+            <span className="h-8 w-8 rounded-lg bg-[#23252d] border border-[#323642] text-[#ff6d5a] flex items-center justify-center">
+              <ToyIcon icon={icon} size={17} />
             </span>
             <div>
-              <h2 className="text-base font-bold leading-tight">Customize Toy</h2>
+              <h2 className="text-sm sm:text-base font-semibold leading-tight">Customize App</h2>
               <p className="text-xs text-slate-400">
                 Saves as v{app.currentVersion + 1} with instant Time Machine rollback
               </p>
@@ -94,17 +108,17 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
             type="button"
             onClick={onClose}
             aria-label="Close Customize"
-            className="h-9 w-9 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer"
+            className="h-8 w-8 rounded-md bg-[#23252d] hover:bg-[#2d303a] border border-white/8 flex items-center justify-center cursor-pointer"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-4 space-y-4 os-scroll">
-          {/* Title & Subtitle */}
+          {/* Title & Made For */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label htmlFor="cust-title" className="text-xs font-semibold text-slate-300">
+              <label htmlFor="cust-title" className="text-xs font-medium text-slate-300">
                 App Title
               </label>
               <input
@@ -112,12 +126,12 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-xl bg-slate-900/80 border border-white/15 px-3 py-2 text-sm outline-none focus:border-cyan-400/70"
+                className="w-full rounded-md bg-[#141519] border border-[#2f323e] px-3 py-2 text-xs sm:text-sm outline-none focus:border-[#ff6d5a]/70"
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="cust-creator" className="text-xs font-semibold text-slate-300 inline-flex items-center gap-1">
-                <User size={12} className="text-emerald-400" />
+              <label htmlFor="cust-creator" className="text-xs font-medium text-slate-300 inline-flex items-center gap-1">
+                <User size={12} className="text-slate-400" />
                 Made For Badge
               </label>
               <input
@@ -126,13 +140,13 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
                 value={creatorName}
                 onChange={(e) => setCreatorName(e.target.value)}
                 placeholder="e.g. Xayn"
-                className="w-full rounded-xl bg-slate-900/80 border border-white/15 px-3 py-2 text-sm outline-none focus:border-cyan-400/70"
+                className="w-full rounded-md bg-[#141519] border border-[#2f323e] px-3 py-2 text-xs sm:text-sm outline-none focus:border-[#ff6d5a]/70"
               />
             </div>
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="cust-subtitle" className="text-xs font-semibold text-slate-300">
+            <label htmlFor="cust-subtitle" className="text-xs font-medium text-slate-300">
               Subtitle
             </label>
             <input
@@ -141,15 +155,15 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
               placeholder="Short tagline..."
-              className="w-full rounded-xl bg-slate-900/80 border border-white/15 px-3 py-2 text-sm outline-none focus:border-cyan-400/70"
+              className="w-full rounded-md bg-[#141519] border border-[#2f323e] px-3 py-2 text-xs sm:text-sm outline-none focus:border-[#ff6d5a]/70"
             />
           </div>
 
           {/* Icon Picker */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-300">
               <span className="inline-flex items-center gap-1.5">
-                <Sliders size={13} className="text-cyan-400" />
+                <Sliders size={13} className="text-[#ff6d5a]" />
                 App Icon
               </span>
               <input
@@ -157,7 +171,7 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
                 value={icon}
                 onChange={(e) => setIcon(e.target.value)}
                 aria-label="Custom icon emoji or name"
-                className="w-24 rounded-lg bg-slate-900/80 border border-white/15 px-2 py-1 text-xs text-center outline-none"
+                className="w-28 rounded-md bg-[#141519] border border-[#2f323e] px-2 py-1 text-xs text-center outline-none"
               />
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -166,13 +180,13 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
                   key={presetIcon}
                   type="button"
                   onClick={() => setIcon(presetIcon)}
-                  className={`h-9 w-9 rounded-xl flex items-center justify-center border transition cursor-pointer ${
+                  className={`h-8 w-8 rounded-md flex items-center justify-center border transition cursor-pointer ${
                     icon === presetIcon
-                      ? 'bg-cyan-400/25 border-cyan-400 text-white'
-                      : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/15'
+                      ? 'bg-[#ff6d5a]/15 border-[#ff6d5a] text-[#ff6d5a]'
+                      : 'bg-[#22242c] border-[#2e323d] text-slate-300 hover:bg-[#2a2d38]'
                   }`}
                 >
-                  <ToyIcon icon={presetIcon} size={18} />
+                  <ToyIcon icon={presetIcon} size={16} />
                 </button>
               ))}
             </div>
@@ -180,9 +194,9 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
 
           {/* Theme Palette Picker */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-300">
               <span className="inline-flex items-center gap-1.5">
-                <Palette size={13} className="text-violet-400" />
+                <Palette size={13} className="text-[#ff6d5a]" />
                 Theme Palette
               </span>
               <span className="text-[11px] text-slate-400">
@@ -197,18 +211,18 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
                     key={p.id}
                     type="button"
                     onClick={() => setPalette({ ...p })}
-                    className={`flex items-center gap-2 p-2 rounded-xl border text-left transition cursor-pointer ${
+                    className={`flex items-center gap-2 p-2 rounded-lg border text-left transition cursor-pointer ${
                       active
-                        ? 'bg-white/15 border-cyan-400 ring-1 ring-cyan-400/50'
-                        : 'bg-slate-900/60 border-white/10 hover:bg-white/10'
+                        ? 'bg-[#ff6d5a]/10 border-[#ff6d5a]'
+                        : 'bg-[#22242c] border-[#2e323d] hover:bg-[#2a2d38]'
                     }`}
                   >
                     <span
-                      className="h-6 w-6 rounded-lg shrink-0 border border-white/20"
-                      style={{ background: `linear-gradient(135deg, ${p.primary}, ${p.secondary})` }}
+                      className="h-5 w-5 rounded shrink-0 border border-white/15"
+                      style={{ background: p.primary }}
                     />
                     <span className="text-xs font-medium truncate flex-1">{p.name}</span>
-                    {active && <Check size={13} className="text-cyan-400 shrink-0" />}
+                    {active && <Check size={12} className="text-[#ff6d5a] shrink-0" />}
                   </button>
                 );
               })}
@@ -217,8 +231,8 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
 
           {/* Button Layout */}
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
-              <Layout size={13} className="text-sky-400" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300">
+              <Layout size={13} className="text-slate-400" />
               Button Placement
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -227,14 +241,14 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
                   key={opt.id}
                   type="button"
                   onClick={() => setButtonLayout(opt.id)}
-                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                  className={`p-2 rounded-lg border text-left transition cursor-pointer ${
                     buttonLayout === opt.id
-                      ? 'bg-violet-500/25 border-violet-400 text-violet-100'
-                      : 'bg-slate-900/60 border-white/10 text-slate-300 hover:bg-white/10'
+                      ? 'bg-[#ff6d5a]/10 border-[#ff6d5a] text-slate-100'
+                      : 'bg-[#22242c] border-[#2e323d] text-slate-300 hover:bg-[#2a2d38]'
                   }`}
                 >
-                  <div className="text-xs font-bold">{opt.label}</div>
-                  <div className="text-[10px] opacity-75">{opt.desc}</div>
+                  <div className="text-xs font-semibold">{opt.label}</div>
+                  <div className="text-[10px] text-slate-400">{opt.desc}</div>
                 </button>
               ))}
             </div>
@@ -242,12 +256,12 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
 
           {/* Custom Modes */}
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-slate-300">Custom Modes</div>
+            <div className="text-xs font-medium text-slate-300">Custom Modes</div>
             <div className="flex flex-wrap gap-1.5">
               {customModes.map((mode) => (
                 <span
                   key={mode}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-cyan-400/15 text-cyan-200 border border-cyan-400/35"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-[#22242c] text-slate-200 border border-[#323642]"
                 >
                   {mode}
                   <button
@@ -276,12 +290,12 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
                   }
                 }}
                 placeholder="Add mode (e.g. Boss Rush)..."
-                className="flex-1 rounded-xl bg-slate-900/80 border border-white/15 px-3 py-1.5 text-xs outline-none focus:border-cyan-400/70"
+                className="flex-1 rounded-md bg-[#141519] border border-[#2f323e] px-3 py-1.5 text-xs outline-none focus:border-[#ff6d5a]/70"
               />
               <button
                 type="button"
                 onClick={() => addMode(newMode)}
-                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded-md bg-[#23252d] hover:bg-[#2d303a] border border-white/10 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus size={13} />
                 Add
@@ -295,7 +309,7 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
                   key={suggestion}
                   type="button"
                   onClick={() => addMode(suggestion)}
-                  className="px-2 py-0.5 rounded-full text-[11px] bg-white/5 hover:bg-white/15 border border-white/10 text-slate-300 cursor-pointer"
+                  className="px-2 py-0.5 rounded text-[11px] bg-[#22242c] hover:bg-[#2a2d38] border border-[#2e323d] text-slate-300 cursor-pointer"
                 >
                   + {suggestion}
                 </button>
@@ -304,30 +318,30 @@ export function CustomizeModal({ app, onClose, onSave, onDelete }: CustomizeModa
           </div>
 
           {/* Footer actions */}
-          <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+          <div className="pt-3 border-t border-[#2b2e38] flex items-center justify-between gap-2">
             <button
               type="button"
               data-testid="btn-delete-toy"
               onClick={() => onDelete(app)}
-              className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-md bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/35 text-rose-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Trash2 size={14} />
-              Delete Toy
+              <Trash2 size={13} />
+              Delete App
             </button>
 
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3.5 py-2 rounded-xl bg-white/8 hover:bg-white/15 text-xs font-semibold cursor-pointer"
+                className="px-3.5 py-2 rounded-md bg-[#23252d] hover:bg-[#2d303a] border border-white/8 text-xs font-medium cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 shadow-lg hover:brightness-110 cursor-pointer"
+                className="px-4 py-2 rounded-md bg-[#ff6d5a] hover:bg-[#f05a46] text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Save size={14} />
+                <Save size={13} />
                 Save Changes
               </button>
             </div>
