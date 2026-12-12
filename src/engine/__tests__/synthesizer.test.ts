@@ -11,6 +11,11 @@ import {
   synthesizeToy,
   verifyToyHtml,
 } from '../index';
+import {
+  getEnvApiKeyForMode,
+  getPreferredEnvProviderConfig,
+  resolveEffectiveProviderConfig,
+} from '../../config/envKeys';
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -627,5 +632,120 @@ describe('providers', () => {
   it('extracts HTML from fenced or chatty model output', () => {
     expect(extractHtmlFromModelOutput('Sure!\n```html\n<!DOCTYPE html><html></html>\n```\nEnjoy')).toBe('<!DOCTYPE html><html></html>');
     expect(extractHtmlFromModelOutput('Here: <html><body>x</body></html> done')).toBe('<html><body>x</body></html>');
+  });
+
+  it('calls Pollinations keyless endpoint without an API key and labels the changelog', async () => {
+    const good = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter"><style>body{touch-action:manipulation}</style></head><body><main>Poll</main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
+    const pollFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: good } }] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', pollFetch);
+    try {
+      const app = await synthesizeToy({ prompt: 'color matcher', provider: { mode: 'pollinations' } });
+      expect(pollFetch).toHaveBeenCalledTimes(1);
+      const [url, init] = pollFetch.mock.calls[0];
+      expect(url).toBe('https://text.pollinations.ai/openai');
+      expect(init.headers['Authorization']).toBeUndefined();
+      expect(JSON.parse(init.body).model).toBe('openai');
+      // External Google Fonts <link href> is auto-repaired without failing verification!
+      expect(latestHtml(app)).not.toContain('fonts.googleapis.com');
+      expect(latestHtml(app)).toContain('<main>Poll</main>');
+      expect(app.versions[0].changelog).toContain('Built with Free Open AI (Pollinations)');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('calls OpenRouter with Bearer token, HTTP-Referer, X-Title, and default qwen/qwen3-coder:free model', async () => {
+    const good = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>body{touch-action:manipulation}</style></head><body><main>OR</main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
+    const orFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: good } }] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', orFetch);
+    try {
+      const app = await synthesizeToy({
+        prompt: 'rhythm tapper',
+        provider: { mode: 'openrouter', apiKey: 'sk-or-v1-test' },
+      });
+      expect(orFetch).toHaveBeenCalledTimes(1);
+      const [url, init] = orFetch.mock.calls[0];
+      expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(init.headers['Authorization']).toBe('Bearer sk-or-v1-test');
+      expect(init.headers['X-Title']).toBe('PocketPlay OS');
+      expect(init.headers['HTTP-Referer']).toBeTruthy();
+      expect(JSON.parse(init.body).model).toBe('qwen/qwen3-coder:free');
+      expect(latestHtml(app)).toContain('<main>OR</main>');
+      expect(app.versions[0].changelog).toContain('Built with OpenRouter');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('performs 1 targeted self-repair retry when remote LLM output fails verification', async () => {
+    const broken = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"></head><body><script>localStorage.setItem("x", "1");</script></body></html>';
+    const fixed = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>body{touch-action:manipulation}</style></head><body><main>Fixed!</main><script>window.PocketPlay && window.PocketPlay.storage.set("x", "1"); window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
+    const retryFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: broken } }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: fixed } }] }), { status: 200 }));
+    vi.stubGlobal('fetch', retryFetch);
+    try {
+      const app = await synthesizeToy({ prompt: 'clicker', provider: { mode: 'pollinations' } });
+      expect(retryFetch).toHaveBeenCalledTimes(2);
+      const secondBody = JSON.parse(retryFetch.mock.calls[1][1].body);
+      expect(secondBody.messages[1].content).toContain('localStorage');
+      expect(latestHtml(app)).toContain('<main>Fixed!</main>');
+      expect(app.versions[0].changelog).toContain('self-repair retry');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('auto-repairs external <link href> in verifyToyHtml while still blocking external <script src>', () => {
+    const withLink = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk"></head><body><script>window.PocketPlay;</script></body></html>';
+    const linkReport = verifyToyHtml(withLink);
+    expect(linkReport.passed).toBe(true);
+    expect(linkReport.errors).toEqual([]);
+    expect(linkReport.autoRepaired).toBe(true);
+    expect(linkReport.html).not.toContain('fonts.googleapis.com');
+
+    const withScript = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><script src="https://evil.example/a.js"></script></head><body><script>window.PocketPlay;</script></body></html>';
+    const scriptReport = verifyToyHtml(withScript);
+    expect(scriptReport.passed).toBe(false);
+    expect(scriptReport.errors.join(' ')).toMatch(/external script/i);
+  });
+
+  it('resolves optional .env.local keys cleanly without overriding explicit user keys', () => {
+    const env = {
+      VITE_OPENROUTER_API_KEY: 'sk-or-env',
+      VITE_GEMINI_API_KEY: 'AIza-env',
+      VITE_ANTHROPIC_API_KEY: 'sk-ant-env',
+      VITE_OPENAI_API_KEY: 'sk-openai-env',
+    };
+    expect(getEnvApiKeyForMode('openrouter', env)).toBe('sk-or-env');
+    expect(getEnvApiKeyForMode('pollinations', env)).toBeUndefined();
+    expect(getPreferredEnvProviderConfig(env)).toEqual({
+      mode: 'openrouter',
+      apiKey: 'sk-or-env',
+      model: 'qwen/qwen3-coder:free',
+    });
+    expect(getPreferredEnvProviderConfig({ VITE_GEMINI_API_KEY: 'AIza-only' })).toEqual({
+      mode: 'gemini',
+      apiKey: 'AIza-only',
+      model: 'gemini-2.5-flash',
+    });
+
+    // Auto-populates missing key from env
+    expect(resolveEffectiveProviderConfig({ mode: 'claude' }, env)).toEqual({
+      mode: 'claude',
+      apiKey: 'sk-ant-env',
+      model: 'claude-sonnet-4-5',
+    });
+    // Preserves explicit user-entered key in Settings
+    expect(resolveEffectiveProviderConfig({ mode: 'claude', apiKey: 'user-key', model: 'claude-opus-4-5' }, env)).toEqual({
+      mode: 'claude',
+      apiKey: 'user-key',
+      model: 'claude-opus-4-5',
+    });
   });
 });

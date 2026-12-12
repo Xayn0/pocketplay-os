@@ -85,6 +85,10 @@ export interface ToyApp {
   isStarter?: boolean;
   isDefaultGame?: boolean;
   pinned?: boolean;
+  /** Optional allowlisted hosted studio URL (ONLY honored for trusted built-in starters). */
+  hostedUrl?: string;
+  /** Optional short badge label displayed on HomeScreen & runner (e.g. "Flagship 3D"). */
+  badgeLabel?: string;
   createdAt: number;
   updatedAt: number;
   currentVersion: number;
@@ -149,9 +153,17 @@ export interface VerificationReport {
 }
 
 /**
- * Supported generation backends; defaults to 100% offline zero-API `builtin-smart`.
+ * Supported generation backends; includes keyless Pollinations, OpenRouter,
+ * Gemini, Claude, OpenAI, local Ollama, and 100% offline `builtin-smart`.
  */
-export type ProviderMode = 'builtin-smart' | 'ollama' | 'gemini' | 'claude' | 'openai';
+export type ProviderMode =
+  | 'pollinations'
+  | 'openrouter'
+  | 'gemini'
+  | 'claude'
+  | 'openai'
+  | 'ollama'
+  | 'builtin-smart';
 
 /**
  * Optional provider configuration for local models or user-supplied API keys.

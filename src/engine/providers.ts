@@ -1,4 +1,5 @@
 import type { ProviderConfig, ProviderMode, SkillId, ToyCapabilities, ToyCustomization } from '../types/os';
+import { resolveEffectiveProviderConfig } from '../config/envKeys';
 import { SKILL_REGISTRY } from './skills';
 
 /**
@@ -29,6 +30,11 @@ export class ProviderError extends Error {
   }
 }
 
+export interface ProviderRepairFeedback {
+  previousHtml: string;
+  errors: string[];
+}
+
 export interface ProviderRequest {
   prompt: string;
   skills: SkillId[];
@@ -36,25 +42,79 @@ export interface ProviderRequest {
   capabilities: ToyCapabilities;
   /** Present when evolving an existing toy; the model should edit this document. */
   existingHtml?: string;
+  /** Present on a self-repair retry after the first model output failed verification. */
+  repairFeedback?: ProviderRepairFeedback;
   signal?: AbortSignal;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
 export const DEFAULT_MODELS: Record<Exclude<ProviderMode, 'builtin-smart'>, string> = {
-  ollama: 'qwen2.5-coder:7b',
+  pollinations: 'openai',
+  openrouter: 'qwen/qwen3-coder:free',
   gemini: 'gemini-2.5-flash',
-  claude: 'claude-opus-5-5',
+  claude: 'claude-sonnet-4-5',
   openai: 'gpt-4.1-mini',
+  ollama: 'qwen2.5-coder:7b',
+};
+
+export interface ModelPreset {
+  id: string;
+  label: string;
+}
+
+export const MODEL_PRESETS: Record<Exclude<ProviderMode, 'builtin-smart'>, readonly ModelPreset[]> = {
+  pollinations: [
+    { id: 'openai', label: 'OpenAI (Free)' },
+    { id: 'openai-fast', label: 'OpenAI Fast (Free)' },
+    { id: 'qwen-coder', label: 'Qwen Coder (Free)' },
+    { id: 'mistral', label: 'Mistral (Free)' },
+  ],
+  openrouter: [
+    { id: 'qwen/qwen3-coder:free', label: 'Qwen3 Coder (Free)' },
+    { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (Free)' },
+    { id: 'deepseek/deepseek-r1:free', label: 'DeepSeek R1 (Free)' },
+    { id: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5' },
+    { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+  ],
+  gemini: [
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Free Tier)' },
+    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+  ],
+  claude: [
+    { id: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5' },
+    { id: 'claude-opus-4-5', label: 'Claude Opus 4.5' },
+  ],
+  openai: [
+    { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
+    { id: 'gpt-4.1', label: 'GPT-4.1' },
+  ],
+  ollama: [
+    { id: 'qwen2.5-coder:7b', label: 'Qwen 2.5 Coder 7B' },
+    { id: 'llama3.2', label: 'Llama 3.2' },
+  ],
+};
+
+export const PROVIDER_DISPLAY_NAMES: Record<ProviderMode, string> = {
+  pollinations: 'Free Open AI (Pollinations)',
+  openrouter: 'OpenRouter',
+  gemini: 'Google Gemini',
+  claude: 'Anthropic Claude',
+  openai: 'OpenAI',
+  ollama: 'Local Ollama',
+  'builtin-smart': 'Built-In Smart Synthesizer',
 };
 
 const DEFAULT_ENDPOINTS: Record<Exclude<ProviderMode, 'builtin-smart'>, string> = {
-  ollama: 'http://localhost:11434',
+  pollinations: 'https://text.pollinations.ai/openai',
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
   gemini: 'https://generativelanguage.googleapis.com/v1beta',
   claude: 'https://api.anthropic.com/v1/messages',
   openai: 'https://api.openai.com/v1/chat/completions',
+  ollama: 'http://localhost:11434',
 };
 
+export const POLLINATIONS_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_TOKENS = 16000;
 
 export function isRemoteProvider(config?: ProviderConfig): config is ProviderConfig & { mode: Exclude<ProviderMode, 'builtin-smart'> } {
@@ -136,6 +196,16 @@ export function extractHtmlFromModelOutput(text: string): string {
 }
 
 function userMessage(req: ProviderRequest): string {
+  if (req.repairFeedback) {
+    return [
+      'Your previous HTML output failed PocketPlay sandbox verification with these exact error(s):',
+      ...req.repairFeedback.errors.map((e) => `- ${e}`),
+      '',
+      'Fix ONLY those violations while keeping the full interactive toy intact. Never use localStorage, sessionStorage, eval, new Function, window.top, window.parent, document.cookie, or external <script src> tags. Output ONLY the repaired complete HTML document starting with <!DOCTYPE html> and ending with </html>.',
+      '',
+      req.repairFeedback.previousHtml,
+    ].join('\n');
+  }
   if (!req.existingHtml) return 'Build the toy described above now. Output only the HTML document.';
   return [
     'Evolve the existing toy below according to the user request above. Keep everything that works, apply the change, and output the full updated HTML document only.',
@@ -264,6 +334,46 @@ async function callClaude(cfg: ProviderConfig, system: string, req: ProviderRequ
     .join('');
 }
 
+async function callPollinations(cfg: ProviderConfig, system: string, req: ProviderRequest): Promise<string> {
+  const effectiveReq: ProviderRequest = {
+    ...req,
+    timeoutMs: req.timeoutMs ?? POLLINATIONS_TIMEOUT_MS,
+  };
+  const data = asObj(await postJson('pollinations', cfg.endpoint || DEFAULT_ENDPOINTS.pollinations, {}, {
+    model: cfg.model || DEFAULT_MODELS.pollinations,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: userMessage(effectiveReq) },
+    ],
+  }, effectiveReq));
+  const message = asObj(asObj(asArr(data.choices)[0]).message);
+  if (message.refusal) throw new ProviderError('pollinations', 'refusal', String(message.refusal));
+  return String(message.content ?? '');
+}
+
+async function callOpenRouter(cfg: ProviderConfig, system: string, req: ProviderRequest): Promise<string> {
+  if (!cfg.apiKey) throw new ProviderError('openrouter', 'config', 'an API key is required');
+  const referer =
+    typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      ? location.origin
+      : 'https://xayn0.github.io/pocketplay-os/';
+  const data = asObj(await postJson('openrouter', cfg.endpoint || DEFAULT_ENDPOINTS.openrouter, {
+    Authorization: `Bearer ${cfg.apiKey}`,
+    'HTTP-Referer': referer,
+    'X-Title': 'PocketPlay OS',
+  }, {
+    model: cfg.model || DEFAULT_MODELS.openrouter,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: userMessage(req) },
+    ],
+  }, req));
+  const message = asObj(asObj(asArr(data.choices)[0]).message);
+  if (message.refusal) throw new ProviderError('openrouter', 'refusal', String(message.refusal));
+  return String(message.content ?? '');
+}
+
 async function callOpenAI(cfg: ProviderConfig, system: string, req: ProviderRequest): Promise<string> {
   if (!cfg.apiKey) throw new ProviderError('openai', 'config', 'an API key is required');
   const data = asObj(await postJson('openai', cfg.endpoint || DEFAULT_ENDPOINTS.openai, {
@@ -282,26 +392,30 @@ async function callOpenAI(cfg: ProviderConfig, system: string, req: ProviderRequ
 }
 
 /**
- * Generates toy HTML with an optional local or BYOK model. Throws a
+ * Generates toy HTML with an optional local, keyless open, or BYOK model. Throws a
  * `ProviderError` on any failure so the caller can fall back to `builtin-smart`.
  */
 export async function generateWithProvider(config: ProviderConfig, req: ProviderRequest): Promise<ProviderResult> {
-  if (!isRemoteProvider(config)) {
-    throw new ProviderError(config.mode, 'config', 'builtin-smart does not use a remote provider');
+  const effective = resolveEffectiveProviderConfig(config);
+  if (!isRemoteProvider(effective)) {
+    throw new ProviderError(effective.mode, 'config', 'builtin-smart does not use a remote provider');
   }
   const system = buildSkillSystemPrompt(req.prompt, req.skills, req.customization, req.capabilities);
   let raw: string;
-  switch (config.mode) {
-    case 'ollama': raw = await callOllama(config, system, req); break;
-    case 'gemini': raw = await callGemini(config, system, req); break;
-    case 'claude': raw = await callClaude(config, system, req); break;
-    case 'openai': raw = await callOpenAI(config, system, req); break;
-    default: throw new ProviderError(config.mode, 'config', 'unknown provider');
+  switch (effective.mode) {
+    case 'pollinations': raw = await callPollinations(effective, system, req); break;
+    case 'openrouter': raw = await callOpenRouter(effective, system, req); break;
+    case 'ollama': raw = await callOllama(effective, system, req); break;
+    case 'gemini': raw = await callGemini(effective, system, req); break;
+    case 'claude': raw = await callClaude(effective, system, req); break;
+    case 'openai': raw = await callOpenAI(effective, system, req); break;
+    default: throw new ProviderError(effective.mode, 'config', 'unknown provider');
   }
   const html = extractHtmlFromModelOutput(raw);
   if (!html || !/<html[\s>]|<!doctype html/i.test(html)) {
-    throw new ProviderError(config.mode, 'empty', 'the model did not return an HTML document');
+    throw new ProviderError(effective.mode, 'empty', 'the model did not return an HTML document');
   }
-  const model = config.model || DEFAULT_MODELS[config.mode];
-  return { html, notes: `Generated by ${config.mode} (${model}) with ${req.skills.length} curated skills.` };
+  const model = effective.model || DEFAULT_MODELS[effective.mode];
+  const label = PROVIDER_DISPLAY_NAMES[effective.mode];
+  return { html, notes: `Built with ${label} (${model}) using ${req.skills.length} curated skills.` };
 }
