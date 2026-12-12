@@ -84,6 +84,17 @@ export function CreatorStudio({
     });
 
     try {
+      // Pre-generation prompt safety gate before invoking built-in or remote providers.
+      const preflight = verifyAndRepairToy(
+        '<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main>ok</main></body></html>',
+        { prompt: cleanPrompt },
+      );
+      if (!preflight.report.passed) {
+        setError(preflight.report.errors.join(' · ') || 'Prompt blocked by safety policy.');
+        setBuilding(false);
+        return;
+      }
+
       const app = await synthesizeToy({
         prompt: cleanPrompt,
         provider,

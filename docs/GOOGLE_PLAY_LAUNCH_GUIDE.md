@@ -3,9 +3,9 @@
 **Date:** December 12, 2026
 **Audience:** Solo AI / physics / robotics student founder shipping PocketPlay OS on Android
 **Companion doc:** [`docs/MARKET_RESEARCH_AND_EVALUATION.md`](./MARKET_RESEARCH_AND_EVALUATION.md) (pricing, fee, and policy figures below come from §4–§5 of that doc unless stated otherwise)
-**Codebase snapshot:** commit `c9178fc` (`main`)
+**Codebase snapshot:** updated through Milestone 2 (`main`)
 
-> **How to read this guide.** Every code reference points at a file that exists at `c9178fc`. Items tagged **`[GAP]`** are things Play needs that are **not in the repo yet** — they are your pre-submission to-do list, not features you already have. Re-check Play Console help pages the week you submit; policy dates move.
+> **How to read this guide.** Every code reference points at files verified in the repository. Items tagged **`[GAP]`** are remaining pre-Google-Play submission steps (not yet finished for production Store release). Re-check Play Console help pages the week you submit; policy dates move.
 
 ---
 
@@ -24,23 +24,26 @@
 
 ## 0. Pre-Flight: What Exists vs. What Play Needs
 
-| Area | Status at `c9178fc` | Where |
+| Area | Status on `main` | Where |
 |---|---|---|
 | Sandboxed mini-app runtime (CSP, opaque-origin iframe, origin/source-checked bridge) | ✅ Implemented | `src/runtime/bridge.ts` — `SANDBOX_CSP`, `buildSandboxedSrcDoc`, `createHostBridgeHandler` |
 | Per-app isolated storage vault | ✅ Implemented | `src/runtime/bridge.ts` `createAppStorageAdapter` → `src/runtime/storage.ts` `getAppStorageData` / `setAppStorageValue` (keys `pocketplay:v1:appdata:<appId>`) |
 | Static security + policy gate with auto-repair | ✅ Implemented | `src/runtime/verifier.ts` — `verifyAndRepairToy` |
 | Untrusted share/import re-verification | ✅ Implemented | `src/runtime/remix.ts` — `decodeRemixHash`, `importOsAppJson`, `exportStandaloneHtml` |
 | Offline zero-API synthesizer + evolver | ✅ Implemented | `src/engine/synthesizer.ts` — `synthesizeToy`, `evolveToy`, `planEvolution`, `verifyToyHtml` |
-| Optional BYOK providers (Gemini / Claude / OpenAI / local Ollama) | ✅ Implemented (off by default: `DEFAULT_PROVIDER_CONFIG = { mode: 'builtin-smart' }`) | `src/engine/providers.ts`, `src/runtime/storage.ts` |
-| Time Machine rollback | ✅ Implemented (data layer) | `src/runtime/storage.ts` — `rollbackAppVersion` |
+| Optional BYOK providers (Gemini / Claude / OpenAI / local Ollama) | ✅ Implemented (off by default: `DEFAULT_PROVIDER_CONFIG = { mode: 'builtin-smart' }`) | `src/engine/providers.ts`, `src/runtime/storage.ts`, `src/components/SettingsModal.tsx` |
+| Time Machine rollback | ✅ Implemented | `src/runtime/storage.ts` (`rollbackAppVersion`) + `src/components/TimeMachineModal.tsx` |
 | Starters: FlapSling, Chaos Pendulum Lab (RK4), Mini EvoBot, BeatBox 16 | ✅ Implemented | `src/starters/flapSling.ts`, `chaosPendulum.ts`, `miniEvoWalker.ts`, `pocketSynth.ts` |
-| Home-screen UI shell | ⚠️ Placeholder | `src/App.tsx` renders a "Runtime Initializing…" card only |
-| In-app **Report / Flag** (`ReportModal`) | **`[GAP]`** | Must exist in every mini-app's chrome before submission |
-| "Made with AI" labeling in UI | **`[GAP]`** | See §3.2 |
-| Prompt-policy gate on the *generation* path | **`[GAP]`** | `synthesizeToy`/`evolveToy` use `verifyToyHtml`; only remix/import run `verifyAndRepairToy` with the prompt (see §3.1.4) |
-| Capacitor Android project (`android/`, `capacitor.config.ts`) | **`[GAP]`** | Not in repo |
-| GitHub Actions (Pages deploy, debug APK, release AAB) | **`[GAP]`** | No `.github/workflows/` in repo; §3.5 gives the release workflow |
-| PWA manifest + service worker | **`[GAP]`** | `index.html` has `theme-color` + viewport but no `<link rel="manifest">` |
+| Home-screen UI shell, Guided Creator, Sandboxed Runner, Customize & Inspector | ✅ Implemented | `src/App.tsx`, `src/components/HomeScreen.tsx`, `CreatorStudio.tsx`, `ToyRunner.tsx`, `CustomizeModal.tsx`, `InspectorModal.tsx` |
+| In-app **Report / Flag** (`ReportModal`) | ✅ Implemented (local audit log + instant delete) | `src/components/ReportModal.tsx` (wired into `ToyRunner.tsx`) |
+| Prompt-policy gate on generation & evolution paths | ✅ Implemented | `src/components/CreatorStudio.tsx` + `src/App.tsx` run `verifyAndRepairToy` pre-flight & post-build |
+| Capacitor config + Android configuration script + debug APK CI | ✅ Implemented | `capacitor.config.ts`, `scripts/configure-android.mjs`, `.github/workflows/build-apk.yml` |
+| GitHub Actions CI + GitHub Pages deploy | ✅ Implemented | `.github/workflows/ci.yml`, `.github/workflows/deploy-pages.yml` |
+| PWA manifest + service worker + icon | ✅ Implemented (`icon.svg`) | `public/manifest.webmanifest`, `public/sw.js`, `public/icon.svg`, `index.html`, `src/main.tsx` |
+| "AI-Generated" subtle badge on home cards & runner + first-run notice | **`[GAP]`** | `ReportModal` & `CreatorStudio` state AI-generated locally; add explicit badge/notice before Play review (§3.2) |
+| PNG 192×192 / 512×512 maskable icons & hosted `privacy.html` | **`[GAP]`** | Add raster PNG icons (`manifest.webmanifest`) and privacy policy page on GitHub Pages before Play submission |
+| Release `.aab` keystore secrets + signed production workflow | **`[GAP]`** | Debug APK workflow exists; add keystore secrets & `android-release.yml` (§3.5) + Keystore-backed BYOK encryption before Play release |
+| Play Console account + 12-tester / 14-day Closed Testing | **`[GAP]`** | Operational Play Console process (§2) |
 
 ---
 
@@ -805,17 +808,17 @@ LinkedIn rewards **lessons + specifics**, not hype. Post 1×/week; native video 
 
 ## 7. Master Submission Checklist
 
-**Code `[GAP]`s (must close before Production):**
-- [ ] Capacitor Android project: `targetSdkVersion 36`, `resizeableActivity="true"`, no orientation lock
-- [ ] Real launcher UI in `src/App.tsx` (phone / medium / expanded layouts)
-- [ ] `ReportModal` in mini-app chrome + app-card menu
-- [ ] "✨ AI-made" badge + first-run AI notice
-- [ ] Prompt-policy gate (`HARMFUL_PROMPT_RE`, `TRADEMARKS`) on `synthesizeToy`/`evolveToy` input; trademark **block** for shared links
-- [ ] BYOK consent sheet; API key moved to encrypted native storage
-- [ ] PWA manifest + service worker
-- [ ] `privacy.html` on GitHub Pages
-- [ ] `.github/workflows/android-release.yml` (§3.5.4) + debug-APK workflow publishing to `latest-apk`
-- [ ] `*.jks` / `*.keystore` / `*.b64` in `.gitignore`
+**Code & Pre-Release Status (already done vs. remaining before Production):**
+- [x] Capacitor config (`capacitor.config.ts`), `scripts/configure-android.mjs` (`resizeableActivity="true"`, `usesCleartextTraffic="false"`), and debug APK CI (`.github/workflows/build-apk.yml`)
+- [x] Real launcher UI in `src/App.tsx` + `HomeScreen.tsx` (responsive phone / tablet grid)
+- [x] `ReportModal` wired into `ToyRunner.tsx` chrome
+- [x] Prompt-policy gate (`verifyAndRepairToy`) wired into `CreatorStudio.tsx` & `App.tsx` generation/evolution paths
+- [x] PWA manifest (`public/manifest.webmanifest`) + service worker (`public/sw.js`)
+- [ ] Add `targetSdkVersion 36` lock/check, raster PNG 192×512 maskable icons, and explicit `"✨ AI-made"` badge + first-run AI notice
+- [ ] Enforce trademark **block** (not just warning) inside `encodeRemixUrl` / public share links (`TRADEMARKS`)
+- [ ] BYOK consent sheet + move optional API key to Android Keystore encrypted storage before Play upload
+- [ ] `privacy.html` hosted on GitHub Pages
+- [ ] `.github/workflows/android-release.yml` (§3.5.4) with signing secrets (`*.jks` / `*.keystore` already in `.gitignore`)
 
 **Play Console:**
 - [ ] Account verified; developer email; privacy policy URL
