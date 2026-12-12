@@ -1,0 +1,390 @@
+import { useMemo, useState } from 'react';
+import { Check, Cpu, Layout, Palette, Sparkles, User, Wand2, X, AlertTriangle } from 'lucide-react';
+import {
+  PRESET_PALETTES,
+  type BuildProgressEvent,
+  type ButtonLayout,
+  type ProviderConfig,
+  type ThemePalette,
+  type ToyApp,
+} from '../types/os';
+import { SKILL_REGISTRY, getGuidedIntakeChips, routeSkills, synthesizeToy } from '../engine';
+import { utf8ByteLength, verifyAndRepairToy } from '../runtime';
+
+const PROMPT_IDEAS = [
+  { label: 'Flappy × Angry Birds (Moon)', prompt: 'Flappy Bird × Angry Birds in Moon Gravity' },
+  { label: 'Neon Space Dodger', prompt: 'Neon Space Dodger with Turbo Mode' },
+  { label: 'Orbit Gravity Sandbox', prompt: 'Orbit Gravity Sandbox' },
+  { label: 'Lo-Fi Drum & Synth Pad', prompt: 'Lo-Fi Drum & Synth Pad' },
+  { label: 'Symmetry Mandala Painter', prompt: 'Symmetry Mandala Painter' },
+  { label: 'Pomodoro Focus Timer', prompt: 'Pomodoro Focus Timer for Xayn' },
+  { label: 'Physics Study Flashcards', prompt: 'Physics Study Flashcards' },
+];
+
+const LAYOUT_OPTIONS: Array<{ id: ButtonLayout; label: string }> = [
+  { id: 'bottom', label: 'Bottom' },
+  { id: 'top', label: 'Top' },
+  { id: 'floating-right', label: 'Floating Right' },
+  { id: 'minimal', label: 'Minimal' },
+];
+
+export interface CreatorStudioProps {
+  defaultCreatorName?: string;
+  defaultButtonLayout?: ButtonLayout;
+  provider: ProviderConfig;
+  onClose: () => void;
+  onCreated: (app: ToyApp) => void;
+}
+
+export function CreatorStudio({
+  defaultCreatorName = '',
+  defaultButtonLayout = 'bottom',
+  provider,
+  onClose,
+  onCreated,
+}: CreatorStudioProps) {
+  const [prompt, setPrompt] = useState('');
+  const [selectedPalette, setSelectedPalette] = useState<ThemePalette | null>(null);
+  const [buttonLayout, setButtonLayout] = useState<ButtonLayout>(defaultButtonLayout);
+  const [creatorName, setCreatorName] = useState(defaultCreatorName);
+  const [building, setBuilding] = useState(false);
+  const [progress, setProgress] = useState<BuildProgressEvent | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const liveRoute = useMemo(
+    () => routeSkills(prompt.trim() || 'Flappy Bird × Angry Birds arcade game'),
+    [prompt],
+  );
+
+  const guidedChips = useMemo(
+    () => getGuidedIntakeChips(liveRoute.category).slice(0, 10),
+    [liveRoute.category],
+  );
+
+  const appendFragment = (fragment: string) => {
+    setError(null);
+    setPrompt((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed) return fragment;
+      if (trimmed.toLowerCase().includes(fragment.toLowerCase())) return prev;
+      return `${trimmed}, ${fragment}`;
+    });
+  };
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (building) return;
+    const cleanPrompt = prompt.trim() || PROMPT_IDEAS[0].prompt;
+    setBuilding(true);
+    setError(null);
+    setProgress({
+      stage: 'intake',
+      label: 'Starting synthesis pipeline...',
+      progress: 0.05,
+    });
+
+    try {
+      const app = await synthesizeToy({
+        prompt: cleanPrompt,
+        provider,
+        customization: {
+          ...(selectedPalette ? { palette: selectedPalette, badgeColor: selectedPalette.primary } : {}),
+          buttonLayout,
+          ...(creatorName.trim() ? { creatorName: creatorName.trim() } : {}),
+        },
+        onProgress: (ev) => setProgress(ev),
+      });
+
+      const currentVersion =
+        app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1];
+      if (currentVersion) {
+        const verified = verifyAndRepairToy(currentVersion.html, {
+          title: app.customization.title,
+          prompt: cleanPrompt,
+        });
+        if (!verified.report.passed) {
+          setError(verified.report.errors.join(' · ') || 'Toy failed safety verification.');
+          setBuilding(false);
+          return;
+        }
+        currentVersion.html = verified.html;
+        currentVersion.sizeBytes = utf8ByteLength(verified.html);
+        currentVersion.verificationScore = verified.report.score;
+      }
+
+      onCreated(app);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to synthesize toy.');
+      setBuilding(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-md p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Creator Studio"
+    >
+      <div
+        data-testid="creator-modal"
+        className="w-full sm:max-w-2xl max-h-[92vh] rounded-t-3xl sm:rounded-3xl os-glass-strong text-slate-100 shadow-2xl flex flex-col overflow-hidden border border-white/15"
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="h-9 w-9 rounded-2xl bg-gradient-to-br from-cyan-400 to-violet-500 text-slate-950 flex items-center justify-center shadow-lg">
+              <Sparkles size={19} />
+            </span>
+            <div>
+              <h2 className="text-base font-bold leading-tight">Creator Studio</h2>
+              <p className="text-xs text-slate-400">
+                Describe any game, synth, sandbox, or tool — built offline with curated OS skills
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Creator Studio"
+            className="h-9 w-9 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center transition cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Body */}
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-4 space-y-4 os-scroll">
+          {/* Prompt textarea */}
+          <div className="space-y-2">
+            <label htmlFor="creator-prompt" className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              What do you want to build?
+            </label>
+            <textarea
+              id="creator-prompt"
+              data-testid="creator-prompt-input"
+              rows={3}
+              value={prompt}
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                setError(null);
+              }}
+              placeholder="e.g. Flappy Bird × Angry Birds in Moon Gravity with Zen Mode for Xayn..."
+              className="w-full rounded-2xl bg-slate-900/80 border border-white/15 focus:border-cyan-400/70 focus:ring-2 focus:ring-cyan-400/20 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 outline-none resize-none"
+            />
+          </div>
+
+          {/* 7 Rich Starter Idea Chips */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Instant Ideas
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {PROMPT_IDEAS.map((idea) => (
+                <button
+                  key={idea.label}
+                  type="button"
+                  onClick={() => {
+                    setPrompt(idea.prompt);
+                    setError(null);
+                  }}
+                  className="px-3 py-1.5 rounded-full text-xs font-medium bg-white/8 hover:bg-cyan-400/20 hover:text-cyan-200 border border-white/10 transition cursor-pointer"
+                >
+                  {idea.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Live Auto-Selected Skill Router */}
+          <div className="rounded-2xl bg-slate-900/70 border border-cyan-400/20 p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
+                <Cpu size={14} />
+                <span>Auto-Selected Skill Router</span>
+              </div>
+              <span className="text-[11px] text-slate-400 capitalize">
+                {liveRoute.category} · {liveRoute.traits.suggestedTitle}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {liveRoute.skills.map((skillId) => {
+                const skill = SKILL_REGISTRY[skillId];
+                return (
+                  <span
+                    key={skillId}
+                    title={skill?.tagline}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-400/12 text-cyan-200 border border-cyan-400/25"
+                  >
+                    <Wand2 size={11} />
+                    {skill?.name ?? skillId}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Guided Intake Modifier Chips */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Tap to Add Modifiers
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {guidedChips.map((chip) => {
+                const applied = prompt.toLowerCase().includes(chip.promptFragment.toLowerCase());
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => appendFragment(chip.promptFragment)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition cursor-pointer ${
+                      applied
+                        ? 'bg-violet-500/25 text-violet-200 border-violet-400/50'
+                        : 'bg-slate-900/60 text-slate-200 border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <span>{chip.emoji}</span>
+                    <span>{chip.label}</span>
+                    {applied && <Check size={12} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Personalization Controls: Palette, Button Layout, Creator Name */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {/* Palette Picker */}
+            <div className="rounded-2xl bg-slate-900/55 border border-white/10 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <Palette size={13} className="text-cyan-400" />
+                  Color Palette
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {selectedPalette ? selectedPalette.name : 'Auto'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPalette(null)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                    selectedPalette === null
+                      ? 'bg-cyan-400/20 text-cyan-200 border-cyan-400/50'
+                      : 'bg-white/5 text-slate-300 border-white/10'
+                  }`}
+                >
+                  Auto
+                </button>
+                {PRESET_PALETTES.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    title={p.name}
+                    aria-label={`Palette ${p.name}`}
+                    onClick={() => setSelectedPalette(p)}
+                    className={`h-7 w-7 rounded-xl border transition-transform cursor-pointer ${
+                      selectedPalette?.id === p.id
+                        ? 'ring-2 ring-cyan-400 scale-110 border-white'
+                        : 'border-white/20 hover:scale-105'
+                    }`}
+                    style={{ background: `linear-gradient(135deg, ${p.primary}, ${p.secondary})` }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Button Layout + Creator Name */}
+            <div className="rounded-2xl bg-slate-900/55 border border-white/10 p-3 space-y-2.5">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                  <Layout size={13} className="text-violet-400" />
+                  Control Layout
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {LAYOUT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setButtonLayout(opt.id)}
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                        buttonLayout === opt.id
+                          ? 'bg-violet-500/25 text-violet-200 border-violet-400/50'
+                          : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="creator-name-input"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-300"
+                >
+                  <User size={12} className="text-emerald-400" />
+                  Made For (Optional)
+                </label>
+                <input
+                  id="creator-name-input"
+                  type="text"
+                  value={creatorName}
+                  onChange={(e) => setCreatorName(e.target.value)}
+                  placeholder="Your name..."
+                  className="w-full rounded-xl bg-slate-950/70 border border-white/10 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-400/60"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Live Build Progress */}
+          {building && progress && (
+            <div className="rounded-2xl bg-slate-900/80 border border-cyan-400/30 p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-cyan-200">{progress.label}</span>
+                <span className="font-mono text-cyan-300">{Math.round(progress.progress * 100)}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 transition-all duration-200"
+                  style={{ width: `${Math.max(8, Math.round(progress.progress * 100))}%` }}
+                />
+              </div>
+              {progress.detail && <div className="text-[11px] text-slate-400 truncate">{progress.detail}</div>}
+            </div>
+          )}
+
+          {/* Error Display */}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-3 text-xs text-rose-200 flex items-start gap-2"
+            >
+              <AlertTriangle size={16} className="shrink-0 text-rose-400 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Footer Submit */}
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <span className="text-[11px] text-slate-400">
+              Engine: <strong className="text-slate-200">{provider.mode === 'builtin-smart' ? 'Built-In Smart Synthesizer' : provider.mode}</strong>
+            </span>
+            <button
+              type="submit"
+              data-testid="creator-submit-btn"
+              disabled={building}
+              className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 text-slate-950 font-bold text-sm shadow-lg hover:brightness-110 disabled:opacity-60 transition inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Sparkles size={16} />
+              {building ? 'Synthesizing...' : 'Create & Launch'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

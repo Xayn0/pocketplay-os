@@ -1,15 +1,602 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  BuildProgressEvent,
+  ProviderConfig,
+  ToyApp,
+  ToyCustomization,
+  ToyVersion,
+} from './types/os';
+import {
+  evolveToy,
+  planEvolution,
+  readBlueprint,
+  renderToyHtml,
+  routeSkills,
+  type ToyArchetype,
+  type ToyBlueprint,
+} from './engine';
+import {
+  decodeRemixHash,
+  deleteApp,
+  encodeRemixUrl,
+  importOsAppJson,
+  loadApps,
+  loadPreferences,
+  loadProviderConfig,
+  resetVault,
+  rollbackAppVersion,
+  saveApp,
+  saveApps,
+  savePreferences,
+  saveProviderConfig,
+  utf8ByteLength,
+  verifyAndRepairToy,
+  type OsPreferences,
+} from './runtime';
+import {
+  buildChaosPendulumHtml,
+  buildFlapSlingHtml,
+  buildMiniEvoWalkerHtml,
+  buildPocketSynthHtml,
+  createDefaultStarterToys,
+  type StarterBuildOptions,
+} from './starters';
+import { HomeScreen } from './components/HomeScreen';
+import { CreatorStudio } from './components/CreatorStudio';
+import { ToyRunner } from './components/ToyRunner';
+import { CustomizeModal } from './components/CustomizeModal';
+import { TimeMachineModal } from './components/TimeMachineModal';
+import { InspectorModal } from './components/InspectorModal';
+import { SettingsModal } from './components/SettingsModal';
+import { ReportModal } from './components/ReportModal';
+import { RemixImportBanner } from './components/RemixImportBanner';
+
+type StarterBuilder = (options?: StarterBuildOptions) => string;
+
+const STARTER_BUILDERS: Record<string, StarterBuilder> = {
+  flapsling: buildFlapSlingHtml,
+  'chaos-pendulum-lab': buildChaosPendulumHtml,
+  'beatbox-16': buildPocketSynthHtml,
+  'mini-evobot': buildMiniEvoWalkerHtml,
+};
+
+const STARTER_BLUEPRINTS: Record<string, ToyBlueprint> = {
+  flapsling: { archetype: 'arcade', mechanics: ['flappy', 'slingshot'], gravity: 1, speed: 1, powerups: false },
+  'chaos-pendulum-lab': { archetype: 'physics', mechanics: [], gravity: 1, speed: 1, powerups: false, physicsSubject: 'pendulum' },
+  'beatbox-16': { archetype: 'music', mechanics: [], gravity: 1, speed: 1, powerups: false, audioSubject: 'beat' },
+  'mini-evobot': { archetype: 'physics', mechanics: [], gravity: 1, speed: 1, powerups: false, physicsSubject: 'walker' },
+};
+
+const EXPLICIT_ARCHETYPE_PATTERNS: Array<{ archetype: ToyArchetype; re: RegExp }> = [
+  { archetype: 'timer', re: /\b(?:pomodoro|stopwatch|countdown timer|habit tracker)\b/i },
+  { archetype: 'study', re: /\b(?:flashcards?|study deck|vocab quiz|trivia quiz)\b/i },
+  { archetype: 'art', re: /\b(?:mandala painter|pixel art|kaleidoscope|drawing app|paint studio)\b/i },
+  { archetype: 'music', re: /\b(?:drum machine|piano keyboard|theremin|step sequencer)\b/i },
+  { archetype: 'converter', re: /\b(?:unit converter|dice roller|decision wheel|tip calculator)\b/i },
+  { archetype: 'arcade', re: /\b(?:snake game|brick breaker|breakout|space shooter|invaders)\b/i },
+  { archetype: 'physics', re: /\b(?:orbit sandbox|solar system|ragdoll|pendulum lab)\b/i },
+];
+
+function getActiveVersion(app: ToyApp): ToyVersion | undefined {
+  return app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1];
+}
+
+function isBespokeStarter(app: ToyApp): boolean {
+  if (!app.isStarter || !STARTER_BUILDERS[app.slug]) return false;
+  const active = getActiveVersion(app);
+  if (active && readBlueprint(active.html)) return false;
+  return true;
+}
+
+function wantsArchetypeSwitch(prompt: string, currentArchetype: ToyArchetype): boolean {
+  for (const entry of EXPLICIT_ARCHETYPE_PATTERNS) {
+    if (entry.archetype !== currentArchetype && entry.re.test(prompt)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function describeCustomizationChanges(prev: ToyCustomization, next: ToyCustomization): string {
+  const notes: string[] = [];
+  if (prev.title !== next.title) notes.push(`Renamed "${prev.title}" → "${next.title}"`);
+  if (prev.icon !== next.icon) notes.push(`Icon → ${next.icon}`);
+  if (prev.palette.id !== next.palette.id || prev.palette.mode !== next.palette.mode) {
+    notes.push(`Theme → ${next.palette.name} (${next.palette.mode})`);
+  }
+  if (prev.buttonLayout !== next.buttonLayout) notes.push(`Controls → ${next.buttonLayout}`);
+  if ((prev.creatorName ?? '') !== (next.creatorName ?? '')) {
+    notes.push(next.creatorName ? `Made for ${next.creatorName}` : 'Removed creator badge');
+  }
+  if (prev.customModes.join('|') !== next.customModes.join('|')) {
+    notes.push(`Modes → ${next.customModes.join(', ') || 'none'}`);
+  }
+  return notes.length > 0 ? `${notes.join('; ')}.` : 'Updated toy personalization.';
+}
+
+function hydrateInitialVault(): { apps: ToyApp[]; prefs: OsPreferences } {
+  let prefs = loadPreferences();
+  let apps = loadApps();
+  if (!prefs.initialized && apps.length === 0) {
+    apps = createDefaultStarterToys();
+    saveApps(apps);
+    prefs = savePreferences({ initialized: true });
+  }
+  return { apps, prefs };
+}
+
 export function App() {
+  const initial = useMemo(() => hydrateInitialVault(), []);
+  const [apps, setApps] = useState<ToyApp[]>(initial.apps);
+  const [preferences, setPreferences] = useState<OsPreferences>(initial.prefs);
+  const [provider, setProvider] = useState<ProviderConfig>(() => loadProviderConfig());
+
+  const [runningAppId, setRunningAppId] = useState<string | null>(null);
+  const [runnerEvolveOpen, setRunnerEvolveOpen] = useState(false);
+
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [customizeAppId, setCustomizeAppId] = useState<string | null>(null);
+  const [timeMachineAppId, setTimeMachineAppId] = useState<string | null>(null);
+  const [inspectorAppId, setInspectorAppId] = useState<string | null>(null);
+  const [reportAppId, setReportAppId] = useState<string | null>(null);
+
+  const [pendingRemix, setPendingRemix] = useState<ToyApp | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return window.location.hash ? decodeRemixHash(window.location.hash) : null;
+  });
+
+  const [osToast, setOsToast] = useState<string | null>(null);
+
+  const notify = useCallback((message: string) => {
+    setOsToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!osToast) return;
+    const timer = window.setTimeout(() => setOsToast(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [osToast]);
+
+  useEffect(() => {
+    const checkHash = () => {
+      if (!window.location.hash) return;
+      const decoded = decodeRemixHash(window.location.hash);
+      if (decoded) setPendingRemix(decoded);
+    };
+    window.addEventListener('hashchange', checkHash);
+    return () => window.removeEventListener('hashchange', checkHash);
+  }, []);
+
+  const findApp = useCallback((id: string | null) => apps.find((a) => a.id === id) ?? null, [apps]);
+
+  const runningApp = findApp(runningAppId);
+  const customizeApp = findApp(customizeAppId);
+  const timeMachineApp = findApp(timeMachineAppId);
+  const inspectorApp = findApp(inspectorAppId);
+  const reportApp = findApp(reportAppId);
+
+  const handleUpdatePreferences = useCallback((update: Partial<OsPreferences>) => {
+    const next = savePreferences(update);
+    setPreferences(next);
+  }, []);
+
+  const handleUpdateProvider = useCallback((config: ProviderConfig) => {
+    saveProviderConfig(config);
+    setProvider(config);
+  }, []);
+
+  const handleCreatedApp = useCallback(
+    (newApp: ToyApp) => {
+      const updatedList = saveApp(newApp);
+      setApps(updatedList);
+      setCreatorOpen(false);
+      setRunningAppId(newApp.id);
+      setRunnerEvolveOpen(false);
+      notify(`Created ${newApp.customization.title}!`);
+    },
+    [notify],
+  );
+
+  const handleCustomizeSave = useCallback(
+    (app: ToyApp, nextCustomization: ToyCustomization) => {
+      const latest = getActiveVersion(app);
+      const changelog = describeCustomizationChanges(app.customization, nextCustomization);
+      let rawHtml: string;
+
+      if (isBespokeStarter(app)) {
+        const builder = STARTER_BUILDERS[app.slug];
+        rawHtml = builder({
+          palette: nextCustomization.palette,
+          buttonLayout: nextCustomization.buttonLayout,
+          creatorName: nextCustomization.creatorName,
+          customModes: nextCustomization.customModes,
+          title: nextCustomization.title,
+        });
+      } else {
+        const bp = latest ? readBlueprint(latest.html) : undefined;
+        rawHtml = bp ? renderToyHtml(bp, nextCustomization, app.slug) : (latest?.html ?? '');
+      }
+
+      const verified = verifyAndRepairToy(rawHtml, {
+        title: nextCustomization.title,
+        prompt: changelog,
+      });
+
+      if (!verified.report.passed) {
+        notify(verified.report.errors[0] || 'Customization failed verification.');
+        return;
+      }
+
+      const nextVersion = Math.max(app.currentVersion, ...app.versions.map((v) => v.version)) + 1;
+      const now = Math.max(Date.now(), app.updatedAt + 1);
+      const newVersion: ToyVersion = {
+        version: nextVersion,
+        timestamp: now,
+        prompt: changelog,
+        changelog,
+        skillsUsed: latest?.skillsUsed ?? ['mobile-os-ux', 'personal-customizer'],
+        html: verified.html,
+        sizeBytes: utf8ByteLength(verified.html),
+        verificationScore: verified.report.score,
+      };
+
+      const updated: ToyApp = {
+        ...app,
+        updatedAt: now,
+        currentVersion: nextVersion,
+        customization: nextCustomization,
+        versions: [...app.versions, newVersion],
+      };
+
+      const list = saveApp(updated);
+      setApps(list);
+      setCustomizeAppId(null);
+      notify(`Saved ${updated.customization.title} v${nextVersion}`);
+    },
+    [notify],
+  );
+
+  const handleEvolveApp = useCallback(
+    async (
+      app: ToyApp,
+      evolutionPrompt: string,
+      onProgress: (ev: BuildProgressEvent) => void,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const prompt = evolutionPrompt.trim();
+      if (!prompt) return { ok: false, error: 'Enter an evolution request first.' };
+
+      try {
+        // Starter-preserving fast path: keeps real bespoke FlapSling / Pendulum / BeatBox / MiniEvoBot intact!
+        if (isBespokeStarter(app)) {
+          const starterBp = STARTER_BLUEPRINTS[app.slug];
+          if (starterBp && !wantsArchetypeSwitch(prompt, starterBp.archetype)) {
+            onProgress({ stage: 'intake', label: 'Planning starter customization...', progress: 0.2 });
+            const plan = planEvolution(app, prompt, starterBp);
+
+            // Capture explicit speed/mode tweaks cleanly as custom modes when helpful for starters
+            const nextCustomization: ToyCustomization = {
+              ...plan.customization,
+              customModes: [...plan.customization.customModes],
+            };
+            const changes = [...plan.changes];
+            if (/\b2x\b|\bturbo\b|\bfaster\b/i.test(prompt) && !nextCustomization.customModes.some((m) => /turbo|2x/i.test(m))) {
+              nextCustomization.customModes.push('2x Speed');
+              changes.push('Added 2x Speed mode');
+            }
+
+            onProgress({ stage: 'synthesize', label: `Rebuilding ${app.customization.title}...`, progress: 0.55 });
+            const builder = STARTER_BUILDERS[app.slug];
+            const rawHtml = builder({
+              palette: nextCustomization.palette,
+              buttonLayout: nextCustomization.buttonLayout,
+              creatorName: nextCustomization.creatorName,
+              customModes: nextCustomization.customModes,
+              title: nextCustomization.title,
+            });
+
+            onProgress({ stage: 'verify', label: 'Verifying sandbox safety...', progress: 0.85 });
+            const verified = verifyAndRepairToy(rawHtml, {
+              title: nextCustomization.title,
+              prompt,
+            });
+            if (!verified.report.passed) {
+              return { ok: false, error: verified.report.errors.join(' · ') || 'Blocked by verifier.' };
+            }
+
+            const latest = getActiveVersion(app);
+            const nextVersion = Math.max(app.currentVersion, ...app.versions.map((v) => v.version)) + 1;
+            const now = Math.max(Date.now(), app.updatedAt + 1);
+            const newVersion: ToyVersion = {
+              version: nextVersion,
+              timestamp: now,
+              prompt,
+              changelog: changes.length > 0 ? `${changes.join('; ')}.` : `Refined starter: ${prompt}`,
+              skillsUsed: latest?.skillsUsed ?? routeSkills(prompt, app.category).skills,
+              html: verified.html,
+              sizeBytes: utf8ByteLength(verified.html),
+              verificationScore: verified.report.score,
+            };
+
+            const updated: ToyApp = {
+              ...app,
+              updatedAt: now,
+              currentVersion: nextVersion,
+              customization: nextCustomization,
+              versions: [...app.versions, newVersion],
+            };
+            const list = saveApp(updated);
+            setApps(list);
+            onProgress({ stage: 'complete', label: `${updated.customization.title} v${nextVersion} ready`, progress: 1 });
+            notify(`Evolved ${updated.customization.title} → v${nextVersion}`);
+            return { ok: true };
+          }
+        }
+
+        // Standard synthesized evolution path (or starter switching archetype)
+        const evolved = await evolveToy(app, prompt, { provider, onProgress });
+        const latest = getActiveVersion(evolved);
+        if (latest) {
+          const verified = verifyAndRepairToy(latest.html, {
+            title: evolved.customization.title,
+            prompt,
+          });
+          if (!verified.report.passed) {
+            return { ok: false, error: verified.report.errors.join(' · ') || 'Blocked by verifier.' };
+          }
+          latest.html = verified.html;
+          latest.sizeBytes = utf8ByteLength(verified.html);
+          latest.verificationScore = verified.report.score;
+        }
+        const list = saveApp(evolved);
+        setApps(list);
+        notify(`Evolved ${evolved.customization.title} → v${evolved.currentVersion}`);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Evolution failed.' };
+      }
+    },
+    [notify, provider],
+  );
+
+  const handleRestoreVersion = useCallback(
+    (appId: string, versionNumber: number) => {
+      const updated = rollbackAppVersion(appId, versionNumber);
+      if (!updated) return;
+      setApps(loadApps());
+      setTimeMachineAppId(null);
+      notify(`Restored ${updated.customization.title} to v${versionNumber}`);
+    },
+    [notify],
+  );
+
+  const handleDeleteApp = useCallback(
+    (app: ToyApp) => {
+      const nextList = deleteApp(app.id);
+      setApps(nextList);
+      if (runningAppId === app.id) setRunningAppId(null);
+      if (customizeAppId === app.id) setCustomizeAppId(null);
+      if (timeMachineAppId === app.id) setTimeMachineAppId(null);
+      if (inspectorAppId === app.id) setInspectorAppId(null);
+      if (reportAppId === app.id) setReportAppId(null);
+      notify(`Deleted ${app.customization.title}`);
+    },
+    [customizeAppId, inspectorAppId, notify, reportAppId, runningAppId, timeMachineAppId],
+  );
+
+  const handleCleanSlate = useCallback(() => {
+    resetVault();
+    const prefs = savePreferences({ initialized: true });
+    setPreferences(prefs);
+    setApps([]);
+    setRunningAppId(null);
+    setCustomizeAppId(null);
+    setTimeMachineAppId(null);
+    setInspectorAppId(null);
+    setReportAppId(null);
+    setSettingsOpen(false);
+    notify('Vault wiped cleanly — Ready for a fresh start!');
+  }, [notify]);
+
+  const handleRestoreStarters = useCallback(() => {
+    const starters = createDefaultStarterToys();
+    const current = loadApps();
+    const starterIds = new Set(starters.map((s) => s.id));
+    const customApps = current.filter((a) => !starterIds.has(a.id));
+    const merged = [...starters, ...customApps];
+    saveApps(merged);
+    const prefs = savePreferences({ initialized: true });
+    setPreferences(prefs);
+    setApps(merged);
+    setSettingsOpen(false);
+    notify('Restored all 4 handcrafted starter toys!');
+  }, [notify]);
+
+  const handleCopyRemixLink = useCallback(
+    (app: ToyApp) => {
+      const url = encodeRemixUrl(app);
+      try {
+        void navigator.clipboard?.writeText(url);
+      } catch {
+        // Ignore clipboard errors in non-secure environments
+      }
+      notify(`Copied #remix link for ${app.customization.title}`);
+    },
+    [notify],
+  );
+
+  const handleImportOsAppFile = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = typeof reader.result === 'string' ? reader.result : '';
+        const imported = importOsAppJson(text);
+        if (!imported) {
+          notify('Invalid or unsafe .osapp.json file.');
+          return;
+        }
+        const list = saveApp(imported);
+        setApps(list);
+        setRunningAppId(imported.id);
+        notify(`Imported ${imported.customization.title}!`);
+      };
+      reader.readAsText(file);
+    },
+    [notify],
+  );
+
+  const clearRemixHash = () => {
+    try {
+      if (typeof window !== 'undefined' && window.location.hash.includes('remix=')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+    } catch {
+      // Ignore history restrictions
+    }
+  };
+
+  const handleAcceptRemix = useCallback(() => {
+    if (!pendingRemix) return;
+    const list = saveApp(pendingRemix);
+    setApps(list);
+    setRunningAppId(pendingRemix.id);
+    setRunnerEvolveOpen(false);
+    setPendingRemix(null);
+    clearRemixHash();
+    notify(`Saved & launched ${pendingRemix.customization.title}!`);
+  }, [notify, pendingRemix]);
+
+  const handleDismissRemix = useCallback(() => {
+    setPendingRemix(null);
+    clearRemixHash();
+  }, []);
+
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-100 p-6">
-      <div className="os-glass rounded-3xl p-8 max-w-md w-full text-center space-y-3">
-        <div className="text-3xl font-bold tracking-tight bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent">
-          PocketPlay OS
+    <div className="h-full w-full relative overflow-hidden">
+      <HomeScreen
+        apps={apps}
+        wallpaperId={preferences.wallpaper ?? 'midnight-neon'}
+        provider={provider}
+        onSelectWallpaper={(wallpaper) => handleUpdatePreferences({ wallpaper })}
+        onLaunchApp={(app) => {
+          setRunningAppId(app.id);
+          setRunnerEvolveOpen(false);
+        }}
+        onOpenCreator={() => setCreatorOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenCustomize={(app) => setCustomizeAppId(app.id)}
+        onOpenEvolve={(app) => {
+          setRunningAppId(app.id);
+          setRunnerEvolveOpen(true);
+        }}
+        onOpenTimeMachine={(app) => setTimeMachineAppId(app.id)}
+        onOpenInspector={(app) => setInspectorAppId(app.id)}
+        onCopyRemixLink={handleCopyRemixLink}
+        onDeleteApp={handleDeleteApp}
+        onRestoreStarters={handleRestoreStarters}
+        onImportOsAppFile={handleImportOsAppFile}
+        topBanner={
+          pendingRemix ? (
+            <RemixImportBanner
+              remixApp={pendingRemix}
+              onPlayAndSave={handleAcceptRemix}
+              onDismiss={handleDismissRemix}
+            />
+          ) : null
+        }
+      />
+
+      {/* Active Sandboxed Toy Runner */}
+      {runningApp && (
+        <ToyRunner
+          app={runningApp}
+          hapticsEnabled={preferences.hapticsEnabled !== false}
+          initialEvolveOpen={runnerEvolveOpen}
+          onGoHome={() => {
+            setRunningAppId(null);
+            setRunnerEvolveOpen(false);
+          }}
+          onOpenCustomize={() => setCustomizeAppId(runningApp.id)}
+          onOpenTimeMachine={() => setTimeMachineAppId(runningApp.id)}
+          onOpenInspector={() => setInspectorAppId(runningApp.id)}
+          onOpenReport={() => setReportAppId(runningApp.id)}
+          onCopyRemixLink={() => handleCopyRemixLink(runningApp)}
+          onEvolve={(prompt, onProgress) => handleEvolveApp(runningApp, prompt, onProgress)}
+        />
+      )}
+
+      {/* Creator Studio Modal */}
+      {creatorOpen && (
+        <CreatorStudio
+          defaultCreatorName={preferences.creatorName}
+          defaultButtonLayout={preferences.defaultButtonLayout}
+          provider={provider}
+          onClose={() => setCreatorOpen(false)}
+          onCreated={handleCreatedApp}
+        />
+      )}
+
+      {/* Customize Modal */}
+      {customizeApp && (
+        <CustomizeModal
+          app={customizeApp}
+          onClose={() => setCustomizeAppId(null)}
+          onSave={(next) => handleCustomizeSave(customizeApp, next)}
+          onDelete={handleDeleteApp}
+        />
+      )}
+
+      {/* Time Machine Modal */}
+      {timeMachineApp && (
+        <TimeMachineModal
+          app={timeMachineApp}
+          onClose={() => setTimeMachineAppId(null)}
+          onRestoreVersion={(v) => handleRestoreVersion(timeMachineApp.id, v)}
+        />
+      )}
+
+      {/* Inspector & Export Modal */}
+      {inspectorApp && (
+        <InspectorModal
+          app={inspectorApp}
+          onClose={() => setInspectorAppId(null)}
+          onNotify={notify}
+        />
+      )}
+
+      {/* Settings Modal */}
+      {settingsOpen && (
+        <SettingsModal
+          apps={apps}
+          preferences={preferences}
+          provider={provider}
+          onClose={() => setSettingsOpen(false)}
+          onUpdatePreferences={handleUpdatePreferences}
+          onUpdateProvider={handleUpdateProvider}
+          onCleanSlate={handleCleanSlate}
+          onRestoreStarters={handleRestoreStarters}
+        />
+      )}
+
+      {/* Report Modal */}
+      {reportApp && (
+        <ReportModal
+          app={reportApp}
+          onClose={() => setReportAppId(null)}
+          onDeleteApp={handleDeleteApp}
+        />
+      )}
+
+      {/* Global OS Toast Notification */}
+      {osToast && (
+        <div
+          role="status"
+          className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] px-4 py-2 rounded-full os-glass-strong border border-cyan-400/40 text-xs font-semibold text-slate-100 shadow-2xl"
+        >
+          {osToast}
         </div>
-        <p className="text-sm text-slate-400">
-          Personal AI Toy & Mini-App Runtime Initializing...
-        </p>
-      </div>
-    </main>
+      )}
+    </div>
   );
 }
 
