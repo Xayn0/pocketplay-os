@@ -1,4 +1,4 @@
-import type { ButtonLayout, ThemePalette, ToyApp } from '../types/os';
+import type { ToyApp } from '../types/os';
 import { buildChaosPendulumHtml, createChaosPendulumApp } from './chaosPendulum';
 import {
   createFlagshipStudioApps,
@@ -11,16 +11,7 @@ import { buildGravityWellsHtml, createGravityWellsApp } from './gravityWells';
 import { buildMiniEvoWalkerHtml, createMiniEvoWalkerApp } from './miniEvoWalker';
 import { buildPocketSynthHtml, createPocketSynthApp } from './pocketSynth';
 
-/**
- * Personalization and layout options passed when compiling any starter toy HTML.
- */
-export interface StarterBuildOptions {
-  palette?: ThemePalette;
-  buttonLayout?: ButtonLayout;
-  creatorName?: string;
-  customModes?: string[];
-  title?: string;
-}
+export type { StarterBuildOptions } from './shared/document';
 
 export {
   buildFlapSlingHtml,

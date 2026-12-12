@@ -1,0 +1,41 @@
+<div class="app">
+  <div class="top-header">
+    <div class="brand">
+      <h1>__TITLE__</h1>
+      __CREATOR_BADGE__
+    </div>
+    <div class="presets-row" id="presetsRow">
+      <button class="btn active" data-preset="cyberFunk" type="button">Cyber Funk</button>
+      <button class="btn" data-preset="lofiStudy" type="button">Lo-Fi Study</button>
+      <button class="btn" data-preset="arcadeRush" type="button">Arcade Rush</button>
+      <button class="btn" data-preset="ambientDrift" type="button">Ambient Drift</button>
+    </div>
+  </div>
+
+  <div class="scope-card" id="scopeWrap">
+    <canvas id="scopeCanvas"></canvas>
+    <div class="scope-tag">LIVE OSCILLOSCOPE</div>
+    <div class="scope-bpm" id="bpmReadout">118 BPM</div>
+  </div>
+
+  <div class="seq-card" id="seqCard">
+    <div class="step-nums" id="stepNums"></div>
+    <div id="tracksHost" style="display:flex;flex-direction:column;flex:1;gap:5px;min-height:0;"></div>
+  </div>
+
+  <div class="controls-bar" id="controlsBar" data-button-layout="__BUTTON_LAYOUT__">
+    <div class="ctrl-group">
+      <button class="btn active" id="btnPlay" type="button">Play</button>
+      <button class="btn secondary" id="btnSwing" type="button">Swing Off</button>
+      <button class="btn" id="btnRand" type="button">Groove</button>
+      <button class="btn" id="btnClear" type="button">Clear</button>
+    </div>
+    <label class="bpm-wrap">
+      <span>BPM</span>
+      <input id="slBpm" type="range" min="70" max="170" step="1" value="118" />
+    </label>
+  </div>
+
+  <div class="pads-wrap" id="padsWrap"></div>
+</div>
+

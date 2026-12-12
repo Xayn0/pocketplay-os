@@ -31,6 +31,7 @@ const sandboxRules = {
   'no-new-func': 'error',
   // ES2019 has no optional catch binding, so `catch (e) {}` is the idiom.
   'no-unused-vars': ['error', { caughtErrors: 'none' }],
+  'no-empty': ['error', { allowEmptyCatch: true }],
 };
 
 export default tseslint.config(
@@ -94,5 +95,18 @@ export default tseslint.config(
       globals: { ...globals.browser, K: 'readonly' },
     },
     rules: { ...sandboxRules, 'no-undef': 'off', 'no-unused-vars': 'off' },
+  },
+
+  // Starter games: one classic-script IIFE each; `__BOOT__` is substituted
+  // with the build config before the script is inlined.
+  {
+    files: ['src/starters/*/game.js'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2019,
+      sourceType: 'script',
+      globals: { ...globals.browser, __BOOT__: 'readonly' },
+    },
+    rules: sandboxRules,
   },
 );
