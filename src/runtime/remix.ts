@@ -200,6 +200,38 @@ function currentVersionOf(app: ToyApp): ToyVersion | undefined {
   );
 }
 
+/* ------------------------------- Share policy ------------------------------- */
+
+export interface RemixSharePolicyResult {
+  allowed: boolean;
+  warnings: string[];
+  blockedReason?: string;
+}
+
+/**
+ * Pre-share readiness check for anything leaving the device (share links, exports):
+ * re-runs the verifier on the active version. Trademark hits stay warnings so the
+ * UI can surface them; unsafe HTML or harmful prompts block the share.
+ */
+export function checkRemixSharePolicy(app: ToyApp): RemixSharePolicyResult {
+  const version = currentVersionOf(app);
+  if (!version || !version.html) {
+    return { allowed: false, warnings: [], blockedReason: 'This app has no HTML to share' };
+  }
+  const { report } = verifyAndRepairToy(version.html, {
+    title: app.customization.title,
+    prompt: version.prompt,
+  });
+  if (!report.passed) {
+    return {
+      allowed: false,
+      warnings: report.warnings,
+      blockedReason: report.errors[0] ?? 'Verification failed',
+    };
+  }
+  return { allowed: true, warnings: report.warnings };
+}
+
 /* --------------------------------- URL hash --------------------------------- */
 
 /** Returns `#remix=<compressed>` carrying the app's metadata and current version only. */

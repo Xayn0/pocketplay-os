@@ -39,10 +39,13 @@
 | Prompt-policy gate on generation & evolution paths | ✅ Implemented | `src/components/CreatorStudio.tsx` + `src/App.tsx` run `verifyAndRepairToy` pre-flight & post-build |
 | Capacitor config + Android configuration script + debug APK CI | ✅ Implemented | `capacitor.config.ts`, `scripts/configure-android.mjs`, `.github/workflows/build-apk.yml` |
 | GitHub Actions CI + GitHub Pages deploy | ✅ Implemented | `.github/workflows/ci.yml`, `.github/workflows/deploy-pages.yml` |
-| PWA manifest + service worker + icon | ✅ Implemented (`icon.svg`) | `public/manifest.webmanifest`, `public/sw.js`, `public/icon.svg`, `index.html`, `src/main.tsx` |
-| "AI-Generated" subtle badge on home cards & runner + first-run notice | **`[GAP]`** | `ReportModal` & `CreatorStudio` state AI-generated locally; add explicit badge/notice before Play review (§3.2) |
-| PNG 192×192 / 512×512 maskable icons & hosted `privacy.html` | **`[GAP]`** | Add raster PNG icons (`manifest.webmanifest`) and privacy policy page on GitHub Pages before Play submission |
+| PWA manifest + service worker + icons | ✅ Implemented (SVG + raster PNG 192/512) | `public/manifest.webmanifest`, `public/sw.js`, `public/icon.svg`, `public/icon-192.png`, `public/icon-512.png`, `index.html`, `src/main.tsx` |
+| Raster PNG launcher icons (render script + Android mipmaps/adaptive icon) | ✅ Implemented | `scripts/render-icons.mjs` (Playwright Chromium → `icon-192.png` / `icon-512.png`), `scripts/configure-android.mjs` (writes `mipmap-*` + `mipmap-anydpi-v26` adaptive icon on `#090d1a`, ImageMagick fallback only without PNGs) |
+| Hosted privacy policy | ✅ Implemented (deploys with Pages) | `public/privacy.html` → `https://xayn0.github.io/pocketplay-os/privacy.html` |
+| "AI-Made" badge on home cards & runner | ✅ Implemented | UI track (`src/components/`); `ReportModal` also states AI-generated locally |
+| Pre-flight prompt gate on creation + share-policy helper | ✅ Implemented | `src/components/CreatorStudio.tsx`, `src/App.tsx`; `src/runtime/remix.ts` — `checkRemixSharePolicy` (blocks unsafe HTML / harmful prompts, surfaces trademark warnings) |
 | Release `.aab` keystore secrets + signed production workflow | **`[GAP]`** | Debug APK workflow exists; add keystore secrets & `android-release.yml` (§3.5) + Keystore-backed BYOK encryption before Play release |
+| Trademark **block** on hosted/public share links | **`[GAP]`** | `checkRemixSharePolicy` exists and surfaces warnings; enforcing a hard block on public share links (`encodeRemixUrl`) is not wired yet (§3.1.4) |
 | Play Console account + 12-tester / 14-day Closed Testing | **`[GAP]`** | Operational Play Console process (§2) |
 
 ---
@@ -814,10 +817,14 @@ LinkedIn rewards **lessons + specifics**, not hype. Post 1×/week; native video 
 - [x] `ReportModal` wired into `ToyRunner.tsx` chrome
 - [x] Prompt-policy gate (`verifyAndRepairToy`) wired into `CreatorStudio.tsx` & `App.tsx` generation/evolution paths
 - [x] PWA manifest (`public/manifest.webmanifest`) + service worker (`public/sw.js`)
-- [ ] Add `targetSdkVersion 36` lock/check, raster PNG 192×512 maskable icons, and explicit `"✨ AI-made"` badge + first-run AI notice
-- [ ] Enforce trademark **block** (not just warning) inside `encodeRemixUrl` / public share links (`TRADEMARKS`)
+- [x] Raster PNG 192×192 / 512×512 icons (`public/icon-192.png`, `public/icon-512.png`, rendered by `scripts/render-icons.mjs`) wired into the manifest and Android launcher mipmaps
+- [x] Explicit `"AI-Made"` badge on home cards & runner
+- [x] `public/privacy.html` (deploys to `https://xayn0.github.io/pocketplay-os/privacy.html` with GitHub Pages)
+- [x] `checkRemixSharePolicy` share-readiness helper in `src/runtime/remix.ts` (unit-tested)
+- [ ] Add `targetSdkVersion 36` lock/check
+- [ ] Enforce trademark **block** (not just warning) inside `encodeRemixUrl` / public hosted share links by calling `checkRemixSharePolicy` + `TRADEMARKS`
 - [ ] BYOK consent sheet + move optional API key to Android Keystore encrypted storage before Play upload
-- [ ] `privacy.html` hosted on GitHub Pages
+- [ ] Confirm `https://xayn0.github.io/pocketplay-os/privacy.html` returns 200 after the next Pages deploy, then paste it into Play Console
 - [ ] `.github/workflows/android-release.yml` (§3.5.4) with signing secrets (`*.jks` / `*.keystore` already in `.gitignore`)
 
 **Play Console:**

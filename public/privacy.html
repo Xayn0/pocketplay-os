@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090d1a">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://xayn0.github.io/pocketplay-os/privacy.html">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<title>Privacy Policy — PocketPlay OS</title>
+<style>
+  :root {
+    --bg: #090d1a;
+    --surface: #111833;
+    --border: #1f2a52;
+    --text: #e6eaf7;
+    --muted: #98a2c3;
+    --cyan: #22d3ee;
+    --violet: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    background-image:
+      radial-gradient(60rem 30rem at 85% -10%, rgba(167, 139, 250, 0.14), transparent 60%),
+      radial-gradient(50rem 28rem at -10% 0%, rgba(34, 211, 238, 0.12), transparent 60%);
+    background-repeat: no-repeat;
+    color: var(--text);
+    font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { margin-bottom: 2rem; }
+  .brand { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; }
+  .brand img { width: 44px; height: 44px; border-radius: 12px; }
+  .brand span { font-weight: 700; letter-spacing: 0.02em; }
+  h1 {
+    margin: 0 0 0.5rem;
+    font-size: clamp(1.75rem, 5vw, 2.4rem);
+    line-height: 1.2;
+    background: linear-gradient(90deg, var(--cyan), var(--violet));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .meta { color: var(--muted); font-size: 0.9rem; margin: 0; }
+  .summary {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--cyan);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    margin: 1.5rem 0 2rem;
+  }
+  .summary p { margin: 0; }
+  section { margin-top: 2rem; }
+  h2 { margin: 0 0 0.6rem; font-size: 1.2rem; color: var(--cyan); }
+  p, ul { margin: 0 0 0.9rem; }
+  ul { padding-left: 1.25rem; }
+  li { margin-bottom: 0.4rem; }
+  a { color: var(--cyan); text-underline-offset: 3px; }
+  a:hover { color: var(--violet); }
+  a:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: 3px; }
+  code {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.1rem 0.4rem;
+    font: 0.85em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--violet);
+    overflow-wrap: anywhere;
+  }
+  footer { margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <img src="./icon.svg" alt="" width="44" height="44">
+      <span>PocketPlay OS</span>
+    </div>
+    <h1>Privacy Policy</h1>
+    <p class="meta">Last updated: December 12, 2026</p>
+  </header>
+
+  <div class="summary">
+    <p><strong>In short:</strong> PocketPlay OS runs entirely on your device. We don't collect your data, we don't run analytics, and we don't have a server that receives it.</p>
+  </div>
+
+  <section id="offline">
+    <h2>1. Default Zero-API Offline Mode</h2>
+    <p>PocketPlay OS runs 100% locally on your device. No personal data, analytics, crash telemetry, or advertising identifiers are collected, stored on remote servers, or shared with third parties. The app contains no ads and no third-party tracking SDKs, and it does not require an account or sign-in.</p>
+  </section>
+
+  <section id="byok">
+    <h2>2. Optional BYOK / Local Ollama Mode</h2>
+    <p>If you opt in via Settings to connect your own Gemini, Claude, or OpenAI API key, or a local Ollama endpoint, your keys and prompts remain in your browser's local storage and are sent solely to the provider endpoint you configured. We never see them, and nothing is routed through any server we operate.</p>
+    <p>This mode is off by default. Your use of a third-party provider is governed by that provider's own terms and privacy policy. You can remove your key at any time in Settings.</p>
+  </section>
+
+  <section id="sandbox">
+    <h2>3. Sandboxed Mini-Apps</h2>
+    <p>Toys you create or open run inside a strict opaque-origin sandbox:</p>
+    <ul>
+      <li><code>sandbox="allow-scripts allow-forms allow-pointer-lock allow-downloads"</code>, without <code>allow-same-origin</code>, so a mini-app cannot read the host app's storage or cookies.</li>
+      <li>A strict Content Security Policy with <code>connect-src 'none'</code>, so a mini-app cannot make network requests or send data anywhere.</li>
+    </ul>
+    <p>Each mini-app can only read and write its own isolated storage through the PocketPlay bridge.</p>
+  </section>
+
+  <section id="retention">
+    <h2>4. Data Retention &amp; Deletion</h2>
+    <p>All toys and preferences are stored locally on your device. You can erase them at any time using <strong>Settings → Clean Slate (Wipe Vault)</strong>, or by clearing the browser or app storage for PocketPlay OS. Uninstalling the app also removes its local data. Because we hold no copy, there is nothing for us to delete on our side.</p>
+  </section>
+
+  <section id="sharing">
+    <h2>5. Sharing</h2>
+    <p>Sharing a toy is something you do explicitly. A share link or exported file contains the toy itself, not your account or device data, and is only created when you choose to share.</p>
+  </section>
+
+  <section id="changes">
+    <h2>6. Changes to This Policy</h2>
+    <p>If this policy changes, the updated version will be posted at this address with a new "Last updated" date.</p>
+  </section>
+
+  <section id="contact">
+    <h2>7. Contact &amp; Reports</h2>
+    <p>Questions, concerns, or content reports: please open an issue at <a href="https://github.com/Xayn0/pocketplay-os/issues" rel="noopener">github.com/Xayn0/pocketplay-os/issues</a>.</p>
+  </section>
+
+  <footer>
+    PocketPlay OS &middot; <a href="https://xayn0.github.io/pocketplay-os/privacy.html">xayn0.github.io/pocketplay-os/privacy.html</a>
+  </footer>
+</main>
+</body>
+</html>
