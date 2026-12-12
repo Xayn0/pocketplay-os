@@ -47,7 +47,7 @@ import {
   RUNTIME_JS,
   STUDY_JS,
   TIMER_JS,
-} from './runtime';
+} from './iframe-runtime';
 
 // ---------------------------------------------------------------------------
 // Public types
