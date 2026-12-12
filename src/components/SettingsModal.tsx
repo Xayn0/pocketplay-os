@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
+  Bot,
   Cpu,
+  ExternalLink,
   HardDrive,
   Image,
   KeyRound,
@@ -360,6 +362,44 @@ export function SettingsModal({
                 <Trash2 size={14} />
                 Clean Slate (Wipe Vault)
               </button>
+            </div>
+          </section>
+
+          {/* Companion Lab & Privacy */}
+          <section className="space-y-2.5">
+            <a
+              href="https://xayn0.github.io/evobot-studio/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-violet-500/15 via-cyan-500/10 to-slate-900/70 border border-violet-400/30 hover:border-cyan-400/50 p-3.5 transition group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="h-9 w-9 rounded-xl bg-violet-500/20 border border-violet-400/35 text-violet-200 flex items-center justify-center shrink-0">
+                  <Bot size={18} />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-100">Companion Lab: EvoBot Studio</div>
+                  <div className="text-[11px] text-slate-400 truncate">
+                    Train walking robots &amp; export 9:16 Reels
+                  </div>
+                </div>
+              </div>
+              <ExternalLink
+                size={15}
+                className="text-slate-400 group-hover:text-cyan-300 transition shrink-0"
+              />
+            </a>
+
+            <div className="flex items-center justify-between px-1 text-[11px] text-slate-400">
+              <span>100% local on-device OS · Zero ads or trackers</span>
+              <a
+                href="./privacy.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+              >
+                Privacy Policy ↗
+              </a>
             </div>
           </section>
         </div>

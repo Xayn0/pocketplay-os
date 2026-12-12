@@ -168,6 +168,14 @@ export function ToyRunner({
               <span className="px-1.5 py-0.5 rounded-md bg-cyan-400/15 text-cyan-300 border border-cyan-400/30 font-mono text-[10px] font-bold shrink-0">
                 v{app.currentVersion}
               </span>
+              {!app.isStarter && (
+                <span
+                  data-testid="badge-ai-made"
+                  className="px-1.5 py-0.5 rounded-full bg-violet-400/15 text-violet-200 border border-violet-400/30 text-[10px] font-semibold shrink-0"
+                >
+                  AI-Made
+                </span>
+              )}
             </div>
           </div>
 

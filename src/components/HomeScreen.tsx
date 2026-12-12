@@ -247,7 +247,20 @@ export function HomeScreen({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs min-w-0">
+            <a
+              href="https://xayn0.github.io/evobot-studio/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap transition ${
+                isLight
+                  ? 'bg-violet-500/12 text-violet-800 border border-violet-500/30 hover:bg-violet-500/20'
+                  : 'bg-violet-400/15 text-violet-200 border border-violet-400/30 hover:bg-violet-400/25'
+              }`}
+            >
+              EvoBot Studio ↗
+            </a>
+
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${
                 isLight
@@ -352,7 +365,7 @@ export function HomeScreen({
                   <h2 className="text-xl font-bold tracking-tight">Clean Slate Vault</h2>
                   <p className={`text-sm leading-relaxed ${mutedText}`}>
                     Your personal OS is empty and ready. Create a brand-new playable toy from a prompt or bring back
-                    the 4 handcrafted starter apps.
+                    the 5 handcrafted starter apps.
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
@@ -459,6 +472,17 @@ export function HomeScreen({
                       {app.isDefaultGame ? (
                         <span className="inline-block px-1.5 py-[1px] rounded-full text-[9px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/35">
                           Default Game
+                        </span>
+                      ) : !app.isStarter ? (
+                        <span
+                          data-testid="badge-ai-made"
+                          className={`inline-block px-1.5 py-[1px] rounded-full text-[9px] font-semibold tracking-wide ${
+                            isLight
+                              ? 'bg-violet-500/15 text-violet-800 border border-violet-500/30'
+                              : 'bg-violet-400/15 text-violet-200 border border-violet-400/30'
+                          }`}
+                        >
+                          AI-Made
                         </span>
                       ) : (
                         <span className={`block truncate text-[10px] ${mutedText}`}>

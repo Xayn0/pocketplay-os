@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Cpu, Layout, Palette, Sparkles, User, Wand2, X, AlertTriangle } from 'lucide-react';
+import { Check, Cpu, Layout, Palette, ShieldCheck, Sparkles, User, Wand2, X, AlertTriangle } from 'lucide-react';
 import {
   PRESET_PALETTES,
   type BuildProgressEvent,
@@ -378,6 +378,14 @@ export function CreatorStudio({
               <span>{error}</span>
             </div>
           )}
+
+          {/* Sandbox Transparency Note */}
+          <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
+            <span>
+              Toys run offline inside an isolated sandbox with zero ads or trackers. Built-in synthesizer needs no API key.
+            </span>
+          </p>
 
           {/* Footer Submit */}
           <div className="flex items-center justify-between gap-3 pt-1">

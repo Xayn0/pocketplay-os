@@ -1,6 +1,7 @@
 import type { ButtonLayout, ThemePalette, ToyApp } from '../types/os';
 import { buildChaosPendulumHtml, createChaosPendulumApp } from './chaosPendulum';
 import { buildFlapSlingHtml, createFlapSlingApp } from './flapSling';
+import { buildGravityWellsHtml, createGravityWellsApp } from './gravityWells';
 import { buildMiniEvoWalkerHtml, createMiniEvoWalkerApp } from './miniEvoWalker';
 import { buildPocketSynthHtml, createPocketSynthApp } from './pocketSynth';
 
@@ -24,10 +25,12 @@ export {
   createPocketSynthApp,
   buildMiniEvoWalkerHtml,
   createMiniEvoWalkerApp,
+  buildGravityWellsHtml,
+  createGravityWellsApp,
 };
 
 /**
- * Creates the 4 curated built-in starter toys for PocketPlay OS,
+ * Creates the 5 curated built-in starter toys for PocketPlay OS,
  * with FlapSling marked as the default flagship game.
  */
 export function createDefaultStarterToys(): ToyApp[] {
@@ -36,5 +39,6 @@ export function createDefaultStarterToys(): ToyApp[] {
     createChaosPendulumApp(),
     createPocketSynthApp(),
     createMiniEvoWalkerApp(),
+    createGravityWellsApp(),
   ];
 }
