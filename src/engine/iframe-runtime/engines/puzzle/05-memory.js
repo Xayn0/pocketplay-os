@@ -13,9 +13,9 @@ var deck = [], matched = [], openIdx = [], moves = 0, locked = false, bestMoves 
 boardEl.className = 'pz-board pz-memory';
 padEl.className = 'pz-pad';
 var memBtns = [];
-for (var i = 0; i < 16; i++) {
+for (var ci = 0; ci < 16; ci++) {
   var cb = document.createElement('button'); cb.type = 'button'; cb.className = 'pz-card';
-  (function (idx) { cb.addEventListener('click', function () { flipCard(idx); }); })(i);
+  (function (idx) { cb.addEventListener('click', function () { flipCard(idx); }); })(ci);
   boardEl.appendChild(cb); memBtns.push(cb);
 }
 function renderMem() {

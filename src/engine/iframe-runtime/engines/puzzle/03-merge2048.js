@@ -13,7 +13,7 @@ if (subject === '2048') {
   boardEl.className = 'pz-board pz-2048';
   padEl.className = 'pz-pad pz-dpad';
   var tiles = [];
-  for (var i = 0; i < 16; i++) {
+  for (var ti = 0; ti < 16; ti++) {
     var t = document.createElement('div'); t.className = 'pz-tile'; boardEl.appendChild(t); tiles.push(t);
   }
   [['◀', 'left', -1], ['▲', 'up', -2], ['▼', 'down', 2], ['▶', 'right', 1]].forEach(function (d) {

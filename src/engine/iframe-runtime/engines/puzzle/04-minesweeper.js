@@ -19,12 +19,12 @@ if (subject === 'minesweeper') {
   flgBtn.addEventListener('click', function () { flagMode = true; flgBtn.classList.add('on'); digBtn.classList.remove('on'); });
   padEl.appendChild(digBtn); padEl.appendChild(flgBtn);
   var mCells = [];
-  for (var i = 0; i < TOTAL; i++) {
+  for (var mi = 0; mi < TOTAL; mi++) {
     var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pz-mcell';
     (function (idx) {
       mb.addEventListener('click', function () { tapMineCell(idx, flagMode); });
       mb.addEventListener('contextmenu', function (e) { e.preventDefault(); tapMineCell(idx, true); });
-    })(i);
+    })(mi);
     boardEl.appendChild(mb); mCells.push(mb);
   }
   function neighbors(idx) {
