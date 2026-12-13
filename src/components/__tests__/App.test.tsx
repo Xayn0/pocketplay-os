@@ -12,7 +12,7 @@ describe('PocketPlay OS UI', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('hydrates FlapSling, 3 Flagship AI Studios, and 4 starter toys on first launch', () => {
+  it('hydrates FlapSling, the 3 linked studios, and 4 starter toys on first launch', () => {
     render(<App />);
 
     expect(screen.getByTestId('os-home-screen')).toBeInTheDocument();
@@ -25,9 +25,9 @@ describe('PocketPlay OS UI', () => {
     expect(screen.getByTestId('toy-icon-mini-evobot')).toBeInTheDocument();
     expect(screen.getByTestId('toy-icon-gravity-wells')).toBeInTheDocument();
 
-    expect(screen.getByTestId('badge-studio-mujoco-rl-3d')).toHaveTextContent('Flagship 3D');
-    expect(screen.getByTestId('badge-studio-evobot-studio')).toHaveTextContent('2D Robotics');
-    expect(screen.getByTestId('badge-studio-neural-lab-studio')).toHaveTextContent('6 AI Labs');
+    expect(screen.getByTestId('badge-studio-mujoco-rl-3d')).toHaveTextContent('3D RL');
+    expect(screen.getByTestId('badge-studio-evobot-studio')).toHaveTextContent('Neuroevolution');
+    expect(screen.getByTestId('badge-studio-neural-lab-studio')).toHaveTextContent('ML labs');
 
     const cards = screen.getAllByTestId('toy-card');
     expect(cards).toHaveLength(8);

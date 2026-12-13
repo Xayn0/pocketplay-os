@@ -87,7 +87,7 @@ export interface ToyApp {
   pinned?: boolean;
   /** Optional allowlisted hosted studio URL (ONLY honored for trusted built-in starters). */
   hostedUrl?: string;
-  /** Optional short badge label displayed on HomeScreen & runner (e.g. "Flagship 3D"). */
+  /** Optional short badge label displayed on HomeScreen & runner (e.g. "3D RL"). */
   badgeLabel?: string;
   createdAt: number;
   updatedAt: number;

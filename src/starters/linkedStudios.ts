@@ -1,23 +1,40 @@
 import { PRESET_PALETTES, type ThemePalette, type ToyApp } from '../types/os';
 
+/**
+ * Linked studios: three separate browser apps by the same author (MuJoCo RL 3D,
+ * EvoBot 2D, NeuralLab) that appear on the home screen and open inside the
+ * runner, loaded live from their own GitHub Pages sites. They are not built
+ * by PocketPlay and are not stored in the vault; each entry also carries a
+ * small offline placeholder document that is shown when the app is exported.
+ *
+ * Hosted studios run in a normal (non-sandboxed) iframe because they need
+ * same-origin features such as Web Workers and service workers, and they share
+ * the https://xayn0.github.io origin with PocketPlay anyway. Only the exact
+ * URLs below are trusted, and only on built-in starter entries; user-made and
+ * imported apps always run in the opaque-origin srcdoc sandbox.
+ */
 export const TRUSTED_HOSTED_STUDIO_PREFIX = 'https://xayn0.github.io/';
 
-/**
- * Strictly allowlists hosted studio URLs to https://xayn0.github.io/ paths only.
- */
+const TRUSTED_STUDIO_URLS: ReadonlySet<string> = new Set([
+  'https://xayn0.github.io/mujoco-rl-3d/',
+  'https://xayn0.github.io/evobot-studio/',
+  'https://xayn0.github.io/neural-lab-studio/',
+]);
+
+/** True only for the exact URLs of the three linked studios. */
 export function isTrustedHostedStudioUrl(url?: string): boolean {
-  if (typeof url !== 'string' || !url.startsWith(TRUSTED_HOSTED_STUDIO_PREFIX)) return false;
+  if (typeof url !== 'string' || !TRUSTED_STUDIO_URLS.has(url)) return false;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' && parsed.origin === 'https://xayn0.github.io';
+    return parsed.protocol === 'https:' && parsed.origin === 'https://xayn0.github.io' && parsed.href === url;
   } catch {
     return false;
   }
 }
 
 /**
- * Returns true ONLY for built-in starter apps whose hostedUrl is on the trusted studio allowlist.
- * User-created, evolved, or remix-imported apps are NEVER allowed to bypass the srcdoc sandbox.
+ * True only for built-in starter entries whose hostedUrl is one of the linked
+ * studios. User-created, evolved and imported apps never bypass the sandbox.
  */
 export function isTrustedHostedStudioApp(app?: ToyApp | null): app is ToyApp & { hostedUrl: string } {
   return Boolean(app && app.isStarter === true && app.hostedUrl && isTrustedHostedStudioUrl(app.hostedUrl));
@@ -36,7 +53,7 @@ function utf8Bytes(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
-interface FlagshipStudioSpec {
+interface LinkedStudioSpec {
   id: string;
   slug: string;
   title: string;
@@ -50,7 +67,7 @@ interface FlagshipStudioSpec {
   accentGlyph: string;
 }
 
-function buildStudioFallbackHtml(spec: FlagshipStudioSpec): string {
+function buildStudioFallbackHtml(spec: LinkedStudioSpec): string {
   const { palette } = spec;
   const highlightsHtml = spec.highlights
     .map((item) => `<li><span class="dot" aria-hidden="true"></span><span>${escapeHtml(item)}</span></li>`)
@@ -60,7 +77,7 @@ function buildStudioFallbackHtml(spec: FlagshipStudioSpec): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>${escapeHtml(spec.title)} — Offline Preview</title>
+<title>${escapeHtml(spec.title)}</title>
 <style>
   :root {
     --primary: ${escapeHtml(palette.primary)};
@@ -172,17 +189,17 @@ function buildStudioFallbackHtml(spec: FlagshipStudioSpec): string {
   <p>${escapeHtml(spec.description)}</p>
   <ul>${highlightsHtml}</ul>
   <div class="note">
-    Live interactive WASM studio hosted at <strong>${escapeHtml(spec.hostedUrl.replace(/^https?:\/\//, ''))}</strong>.
-    Connect to the internet or tap <strong>Open Full Tab</strong> in the PocketPlay OS top bar to launch the full engine.
+    This is a separate app hosted at <strong>${escapeHtml(spec.hostedUrl.replace(/^https?:\/\//, ''))}</strong>.
+    It needs an internet connection; use <strong>Open Full Tab</strong> in the top bar to open it directly.
   </div>
-  <button type="button" id="pp-ping">Check Studio Status</button>
+  <button type="button" id="pp-ping">Why is this a placeholder?</button>
 </main>
 <script>
 (function () {
   var btn = document.getElementById('pp-ping');
   if (btn) {
     btn.addEventListener('click', function () {
-      var msg = ${JSON.stringify(`${spec.title} requires an active connection for the live WASM studio.`)};
+      var msg = ${JSON.stringify(`${spec.title} is loaded from its own website and needs a connection.`)};
       if (window.PocketPlay && typeof window.PocketPlay.toast === 'function') {
         window.PocketPlay.toast(msg);
       }
@@ -194,14 +211,14 @@ function buildStudioFallbackHtml(spec: FlagshipStudioSpec): string {
 </html>`;
 }
 
-const FLAGSHIP_STUDIO_SPECS: readonly FlagshipStudioSpec[] = [
+const LINKED_STUDIO_SPECS: readonly LinkedStudioSpec[] = [
   {
     id: 'studio-mujoco-3d',
     slug: 'mujoco-rl-3d',
     title: 'MuJoCo RL 3D',
-    subtitle: '3D Physics & RL',
-    badgeLabel: 'Flagship 3D',
-    description: 'Full 3D MuJoCo WASM reinforcement learning studio for training bipedal and quadruped robots live in your browser.',
+    subtitle: '3D physics & RL',
+    badgeLabel: '3D RL',
+    description: 'Separate project: MuJoCo physics compiled to WebAssembly, with legged robots trained by reinforcement learning in the browser.',
     hostedUrl: 'https://xayn0.github.io/mujoco-rl-3d/',
     icon: 'cpu',
     palette: {
@@ -212,9 +229,9 @@ const FLAGSHIP_STUDIO_SPECS: readonly FlagshipStudioSpec[] = [
       secondary: '#6366f1',
     },
     highlights: [
-      'Real-time 3D MuJoCo physics compiled to WebAssembly',
-      'Live PPO / Evolution policy training & joint telemetry',
-      'Interactive 3D orbit camera & instant robot presets',
+      'MuJoCo physics running as WebAssembly',
+      'Policy training in a Web Worker with live telemetry',
+      'Quadruped, ant and humanoid presets',
     ],
     accentGlyph: '🦾',
   },
@@ -222,9 +239,9 @@ const FLAGSHIP_STUDIO_SPECS: readonly FlagshipStudioSpec[] = [
     id: 'studio-evobot-2d',
     slug: 'evobot-studio',
     title: 'EvoBot 2D',
-    subtitle: '2D Robotics Lab',
-    badgeLabel: '2D Robotics',
-    description: 'Evolve 2D neural-controlled walking creatures with real rigid-body physics, mutation controls, and 9:16 video export.',
+    subtitle: '2D neuroevolution lab',
+    badgeLabel: 'Neuroevolution',
+    description: 'Separate project: walking creatures with neural-network controllers, evolved on a custom 2D rigid-body physics engine.',
     hostedUrl: 'https://xayn0.github.io/evobot-studio/',
     icon: 'bot',
     palette: {
@@ -235,9 +252,9 @@ const FLAGSHIP_STUDIO_SPECS: readonly FlagshipStudioSpec[] = [
       secondary: '#06b6d4',
     },
     highlights: [
-      'Generational neuroevolution with parallel creature populations',
-      'Custom limb builders, terrain courses, and fitness graphs',
-      'Built-in 9:16 Reel recording for sharing top walkers',
+      'Population-based neuroevolution',
+      'Custom 2D rigid-body physics',
+      'Fitness charts per generation',
     ],
     accentGlyph: '🤖',
   },
@@ -245,9 +262,9 @@ const FLAGSHIP_STUDIO_SPECS: readonly FlagshipStudioSpec[] = [
     id: 'studio-neurallab',
     slug: 'neural-lab-studio',
     title: 'NeuralLab 6-in-1',
-    subtitle: '6 Interactive AI Labs',
-    badgeLabel: '6 AI Labs',
-    description: 'Six hands-on interactive neural network, attention, diffusion, and RL laboratories built for visual intuition.',
+    subtitle: 'Interactive ML visualizations',
+    badgeLabel: 'ML labs',
+    description: 'Separate project: six small interactive visualizations of neural networks, attention, diffusion and reinforcement learning.',
     hostedUrl: 'https://xayn0.github.io/neural-lab-studio/',
     icon: 'sparkles',
     palette: {
@@ -258,15 +275,15 @@ const FLAGSHIP_STUDIO_SPECS: readonly FlagshipStudioSpec[] = [
       secondary: '#a855f7',
     },
     highlights: [
-      '6 interactive visual AI laboratories in one studio',
-      'Live weight heatmaps, gradient stepping, and loss curves',
-      'Zero-setup browser execution with tactile controls',
+      'Six labs in one page',
+      'Weight heatmaps, gradient steps and loss curves',
+      'Runs fully in the browser',
     ],
     accentGlyph: '🧠',
   },
 ];
 
-function createStudioApp(spec: FlagshipStudioSpec, timestamp: number): ToyApp {
+function createStudioApp(spec: LinkedStudioSpec, timestamp: number): ToyApp {
   const html = buildStudioFallbackHtml(spec);
   return {
     id: spec.id,
@@ -301,8 +318,8 @@ function createStudioApp(spec: FlagshipStudioSpec, timestamp: number): ToyApp {
       {
         version: 1,
         timestamp,
-        prompt: `${spec.title} flagship hosted AI studio (${spec.badgeLabel})`,
-        changelog: `Embedded Flagship AI Studio: ${spec.title} (${spec.badgeLabel}).`,
+        prompt: `${spec.title} (linked app)`,
+        changelog: `Linked app: ${spec.title}, loaded from ${spec.hostedUrl}.`,
         skillsUsed: ['mobile-os-ux', 'physics-sandbox', 'offline-vault'],
         html,
         sizeBytes: utf8Bytes(html),
@@ -312,10 +329,8 @@ function createStudioApp(spec: FlagshipStudioSpec, timestamp: number): ToyApp {
   };
 }
 
-/**
- * Creates the 3 pinned Flagship AI Studio apps embedded inside PocketPlay OS v2.0.
- */
-export function createFlagshipStudioApps(): ToyApp[] {
+/** Creates the three pinned linked-studio entries. */
+export function createLinkedStudioApps(): ToyApp[] {
   const baseTs = 1_740_000_000_000;
-  return FLAGSHIP_STUDIO_SPECS.map((spec, idx) => createStudioApp(spec, baseTs + idx * 1000));
+  return LINKED_STUDIO_SPECS.map((spec, idx) => createStudioApp(spec, baseTs + idx * 1000));
 }

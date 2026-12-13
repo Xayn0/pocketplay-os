@@ -44,7 +44,7 @@ import {
   buildMiniEvoWalkerHtml,
   buildPocketSynthHtml,
   createDefaultStarterToys,
-  createFlagshipStudioApps,
+  createLinkedStudioApps,
   type StarterBuildOptions,
 } from './starters';
 import { HomeScreen } from './components/HomeScreen';
@@ -134,9 +134,9 @@ function hydrateInitialVault(): { apps: ToyApp[]; prefs: OsPreferences } {
     prefs = savePreferences({ initialized: true, studiosMigratedV2: true, providerMigratedV2: true });
   } else {
     if (!prefs.studiosMigratedV2) {
-      // Non-destructive v2.0 migration: add the 3 Flagship AI Studios to existing vaults
+      // Non-destructive migration: add the three linked studios to existing vaults
       // without touching or removing any user-created toys.
-      const studios = createFlagshipStudioApps();
+      const studios = createLinkedStudioApps();
       const existingIds = new Set(apps.map((a) => a.id));
       const missingStudios = studios.filter((s) => !existingIds.has(s.id));
       if (missingStudios.length > 0) {
@@ -495,7 +495,7 @@ export function App() {
     setPreferences(prefs);
     setApps(merged);
     setSettingsOpen(false);
-    notifySaved(`Restored all ${starters.length} starter toys & flagship AI studios!`);
+    notifySaved(`Restored ${starters.length} starter apps.`);
   }, [notifySaved]);
 
   const handleCopyRemixLink = useCallback(
