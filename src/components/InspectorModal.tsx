@@ -21,7 +21,7 @@ import {
   exportStandaloneHtml,
   verifyAndRepairToy,
 } from '../runtime';
-import { formatBytes } from './HomeScreen';
+import { formatBytes } from './format';
 
 function isNativeApp(): boolean {
   const { Capacitor } = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };

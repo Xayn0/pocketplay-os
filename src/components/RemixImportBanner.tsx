@@ -1,6 +1,6 @@
 import { Play, Sparkles, X } from 'lucide-react';
 import type { ToyApp } from '../types/os';
-import { ToyIcon } from './HomeScreen';
+import { ToyIcon } from './home/ToyIcon';
 
 export interface RemixImportBannerProps {
   remixApp: ToyApp;

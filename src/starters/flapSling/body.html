@@ -1,0 +1,44 @@
+<div class="app" id="appRoot">
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="hud-top">
+      <div class="hud-group">
+        <div class="pill"><span class="label" id="stageLabel">STAGE</span><span class="val" id="stageVal">1</span></div>
+        <div class="pill"><span class="label">SCORE</span><span class="val" id="scoreVal">0</span></div>
+        <div class="pill"><span class="label">BEST</span><span class="val" id="bestVal">0</span></div>
+      </div>
+      <div class="hud-group">
+        <div class="pill" id="birdsPill"><span class="label">BIRDS</span><span class="val" id="birdsVal">3</span></div>
+        <div class="pill" id="flapsPill"><span class="label">FLAPS</span><span class="val" id="flapsVal">8</span></div>
+        __CREATOR_BADGE__
+      </div>
+    </div>
+
+    <div class="hint-banner" id="hintBanner">Pull back the slingshot to launch, then tap or Space to FLAP!</div>
+
+    <div class="controls" id="controlsBar" data-button-layout="__BUTTON_LAYOUT__">
+      <button class="btn active" id="btnCampaign" type="button">Campaign</button>
+      <button class="btn" id="btnEndless" type="button">Bus Run</button>
+      <button class="btn" id="btnReset" type="button">Reset</button>
+      <button class="btn accent" id="btnNext" type="button">Next</button>
+      <button class="btn" id="btnMute" type="button">SFX On</button>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <h2 id="ovTitle">Fortress Smashed!</h2>
+        <p id="ovSub">Clean flight and crisp demolition.</p>
+        <div class="card-stats">
+          <div class="stat-box"><div class="k">Score</div><div class="v" id="ovScore">0</div></div>
+          <div class="stat-box"><div class="k">Best</div><div class="v" id="ovBest">0</div></div>
+        </div>
+        <div class="card-actions">
+          <button class="btn" id="ovRetry" type="button">Replay</button>
+          <button class="btn accent" id="ovPrimary" type="button">Next Stage</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+

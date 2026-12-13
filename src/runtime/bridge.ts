@@ -253,8 +253,11 @@ function errorText(value: unknown): string {
 
 /**
  * Returns a `message` listener for one mini-app iframe. Messages are accepted only
- * when they come from the iframe's window (when known), on the bridge channel, and
- * carry this app's id. Capabilities are enforced here, never in the iframe.
+ * when they come from the iframe's window, on the bridge channel, and carry this
+ * app's id. While the iframe window is unknown (not mounted yet, or already
+ * gone) every message is dropped: the sandboxed toy has an opaque origin, so
+ * `event.source` is the only thing that ties a message to it. Capabilities are
+ * enforced here, never in the iframe.
  */
 export function createHostBridgeHandler(options: HostBridgeOptions): (event: MessageEvent) => void {
   const { appId, capabilities, getTargetWindow } = options;
@@ -262,7 +265,7 @@ export function createHostBridgeHandler(options: HostBridgeOptions): (event: Mes
 
   return (event: MessageEvent): void => {
     const target = getTargetWindow();
-    if (target && event.source !== target) return;
+    if (!target || event.source !== target) return;
 
     const data = event.data as Record<string, unknown> | null | undefined;
     if (!data || typeof data !== 'object') return;
@@ -291,10 +294,9 @@ export function createHostBridgeHandler(options: HostBridgeOptions): (event: Mes
       case 'rpc': {
         const requestId = data.requestId;
         if (typeof requestId !== 'string' && typeof requestId !== 'number') return;
-        const replyWindow = (event.source ?? target) as Window | null;
         const reply = (message: Record<string, unknown>): void => {
           try {
-            replyWindow?.postMessage({ channel: BRIDGE_REPLY_CHANNEL, requestId, ...message }, '*');
+            target.postMessage({ channel: BRIDGE_REPLY_CHANNEL, requestId, ...message }, '*');
           } catch {
             /* iframe went away */
           }

@@ -3,31 +3,21 @@ import {
   AlertTriangle,
   AppWindow,
   Check,
-  ChevronDown,
-  ChevronUp,
   Cpu,
-  ExternalLink,
-  KeyRound,
-  Layout,
-  Palette,
   ShieldCheck,
   Tag,
-  User,
   Wand2,
   X,
 } from 'lucide-react';
 import {
-  PRESET_PALETTES,
   type BuildProgressEvent,
   type ButtonLayout,
   type ProviderConfig,
-  type ProviderMode,
   type ThemePalette,
   type ToyApp,
 } from '../types/os';
 import {
   DEFAULT_MODELS,
-  MODEL_PRESETS,
   PROVIDER_DISPLAY_NAMES,
   SKILL_REGISTRY,
   blueprintFromTraits,
@@ -38,7 +28,9 @@ import {
 } from '../engine';
 import { hasEnvApiKeyForMode } from '../config/envKeys';
 import { utf8ByteLength, verifyAndRepairToy } from '../runtime';
-import { ToyIcon } from './HomeScreen';
+import { ToyIcon } from './home/ToyIcon';
+import { EngineSelector, isByokMode } from './creator/EngineSelector';
+import { PersonalizationControls } from './creator/PersonalizationControls';
 
 const PROMPT_IDEAS = [
   { label: 'Sudoku 9×9 Puzzle', prompt: 'Playable 9x9 Sudoku puzzle with Easy/Hard modes and pencil notes' },
@@ -50,35 +42,6 @@ const PROMPT_IDEAS = [
   { label: 'Pomodoro Focus Timer', prompt: 'Pomodoro Focus Timer' },
   { label: 'Physics Study Flashcards', prompt: 'Physics Study Flashcards' },
 ];
-
-const LAYOUT_OPTIONS: Array<{ id: ButtonLayout; label: string }> = [
-  { id: 'bottom', label: 'Bottom' },
-  { id: 'top', label: 'Top' },
-  { id: 'floating-right', label: 'Floating Right' },
-  { id: 'minimal', label: 'Minimal' },
-];
-
-const ENGINE_CHIPS: Array<{ mode: ProviderMode; label: string; isByok?: boolean }> = [
-  { mode: 'pollinations', label: 'Free Open AI (No Key)' },
-  { mode: 'puter', label: 'Puter AI (Free Claude/GPT)' },
-  { mode: 'openrouter', label: 'OpenRouter (Free/Paid)', isByok: true },
-  { mode: 'gemini', label: 'Gemini (Free Tier)', isByok: true },
-  { mode: 'claude', label: 'Claude', isByok: true },
-  { mode: 'openai', label: 'OpenAI', isByok: true },
-  { mode: 'ollama', label: 'Ollama' },
-  { mode: 'builtin-smart', label: 'Offline Templates' },
-];
-
-const BYOK_KEY_LINKS: Partial<Record<ProviderMode, { label: string; href: string }>> = {
-  openrouter: { label: 'openrouter.ai/keys', href: 'https://openrouter.ai/keys' },
-  gemini: { label: 'aistudio.google.com/apikey', href: 'https://aistudio.google.com/apikey' },
-  claude: { label: 'console.anthropic.com', href: 'https://console.anthropic.com/settings/keys' },
-  openai: { label: 'platform.openai.com', href: 'https://platform.openai.com/api-keys' },
-};
-
-function isByokMode(mode: ProviderMode): boolean {
-  return mode === 'openrouter' || mode === 'gemini' || mode === 'claude' || mode === 'openai';
-}
 
 export interface CreatorStudioProps {
   defaultCreatorName?: string;
@@ -175,7 +138,7 @@ export function CreatorStudio({
     if (building) return;
     const cleanPrompt = prompt.trim();
     if (!cleanPrompt) {
-      setError('Describe what you want to build first (or tap an Instant Idea below).');
+      setError('Describe what you want to build first, or pick one of the ideas below.');
       setProviderFailed(false);
       return;
     }
@@ -189,7 +152,7 @@ export function CreatorStudio({
     setProviderFailed(false);
     setProgress({
       stage: 'intake',
-      label: 'Starting synthesis pipeline...',
+      label: 'Starting build...',
       progress: 0.05,
     });
 
@@ -243,7 +206,7 @@ export function CreatorStudio({
       onCreated(app);
     } catch (err) {
       if (signal.aborted) return;
-      setError(err instanceof Error ? err.message : 'Failed to synthesize app.');
+      setError(err instanceof Error ? err.message : 'Failed to build the app.');
       setProviderFailed(targetProvider.mode !== 'builtin-smart');
       setBuilding(false);
     }
@@ -275,8 +238,8 @@ export function CreatorStudio({
               <h2 className="text-sm sm:text-base font-semibold leading-tight">App Builder</h2>
               <p className="text-xs text-slate-400 truncate">
                 {activeProvider.mode === 'builtin-smart'
-                  ? 'Offline Smart Synthesizer · 8 interactive OS engines'
-                  : `Live AI synthesis via ${PROVIDER_DISPLAY_NAMES[activeProvider.mode]}`}
+                  ? 'Offline: keyword routing to 8 built-in templates'
+                  : `Code written by ${PROVIDER_DISPLAY_NAMES[activeProvider.mode]}`}
               </p>
             </div>
           </div>
@@ -292,189 +255,12 @@ export function CreatorStudio({
 
         {/* Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-4 space-y-4 os-scroll">
-          {/* AI Engine Selector Bar */}
-          <div
-            data-testid="creator-engine-bar"
-            className="rounded-lg bg-[#22242c] border border-[#2e323d] p-3 space-y-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                <Cpu size={13} className="text-[#ff6d5a]" />
-                AI Generation Engine
-              </span>
-              {(isByokMode(activeProvider.mode) || activeProvider.mode === 'ollama') && (
-                <button
-                  type="button"
-                  data-testid="creator-apikey-toggle"
-                  onClick={() => setKeyDrawerOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-amber-500/12 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition cursor-pointer"
-                >
-                  <KeyRound size={11} />
-                  {activeProvider.mode === 'ollama'
-                    ? 'Ollama Endpoint'
-                    : activeProvider.apiKey?.trim() || hasEnvApiKeyForMode(activeProvider.mode)
-                      ? 'API Key Ready'
-                      : 'Paste API Key'}
-                  {keyDrawerOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {ENGINE_CHIPS.map((eng) => {
-                const selected = activeProvider.mode === eng.mode;
-                return (
-                  <button
-                    key={eng.mode}
-                    type="button"
-                    data-testid={`engine-chip-${eng.mode}`}
-                    onClick={() => updateEngine({ mode: eng.mode })}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition cursor-pointer ${
-                      selected
-                        ? 'bg-[#ff6d5a] text-white border-[#ff6d5a]'
-                        : 'bg-[#191a20] text-slate-300 border-[#2e323d] hover:bg-[#2a2d38]'
-                    }`}
-                  >
-                    {eng.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {(activeProvider.mode === 'pollinations' || activeProvider.mode === 'puter') && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-                  Model:
-                </span>
-                {MODEL_PRESETS[activeProvider.mode].map((preset) => {
-                  const currentModel =
-                    activeProvider.model || DEFAULT_MODELS[activeProvider.mode as Exclude<ProviderMode, 'builtin-smart'>];
-                  const isActive = currentModel === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => updateEngine({ model: preset.id })}
-                      className={`px-2 py-0.5 rounded text-[10px] font-medium border transition cursor-pointer ${
-                        isActive
-                          ? 'bg-white/12 text-white border-white/25'
-                          : 'bg-[#191a20] text-slate-400 border-[#2e323d] hover:text-slate-200'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Collapsible API key / Ollama config drawer */}
-            {keyDrawerOpen && (isByokMode(activeProvider.mode) || activeProvider.mode === 'ollama') && (
-              <div
-                data-testid="creator-apikey-drawer"
-                className="pt-2.5 mt-1 border-t border-white/8 space-y-2"
-              >
-                {isByokMode(activeProvider.mode) ? (
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span className="text-slate-300 font-medium">
-                        {PROVIDER_DISPLAY_NAMES[activeProvider.mode]} API Key (stored locally in browser)
-                      </span>
-                      {hasEnvApiKeyForMode(activeProvider.mode) && !activeProvider.apiKey?.trim() && (
-                        <span className="px-2 py-0.5 rounded bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 font-medium">
-                          Loaded from .env.local
-                        </span>
-                      )}
-                    </div>
-                    <input
-                      type="password"
-                      data-testid="creator-apikey-input"
-                      value={activeProvider.apiKey ?? ''}
-                      onChange={(e) => updateEngine({ apiKey: e.target.value })}
-                      placeholder={
-                        hasEnvApiKeyForMode(activeProvider.mode)
-                          ? 'Using .env.local key (paste here to override)...'
-                          : 'Paste your API key...'
-                      }
-                      className="w-full rounded-md bg-[#141519] border border-[#2f323e] focus:border-[#ff6d5a]/70 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none"
-                    />
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                      {BYOK_KEY_LINKS[activeProvider.mode] && (
-                        <a
-                          href={BYOK_KEY_LINKS[activeProvider.mode]!.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[#ff8a7a] hover:underline font-medium"
-                        >
-                          Get key at {BYOK_KEY_LINKS[activeProvider.mode]!.label}
-                          <ExternalLink size={11} />
-                        </a>
-                      )}
-                      {activeProvider.mode !== 'openrouter' && (
-                        <a
-                          href="https://openrouter.ai/keys"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-slate-400 hover:text-slate-200 hover:underline"
-                        >
-                          OpenRouter Keys ↗
-                        </a>
-                      )}
-                      {activeProvider.mode !== 'gemini' && (
-                        <a
-                          href="https://aistudio.google.com/apikey"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-slate-400 hover:text-slate-200 hover:underline"
-                        >
-                          Gemini Free Key ↗
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    <label htmlFor="creator-ollama-endpoint" className="text-[11px] font-medium text-slate-300">
-                      Local Ollama Endpoint
-                    </label>
-                    <input
-                      id="creator-ollama-endpoint"
-                      type="text"
-                      value={activeProvider.endpoint ?? ''}
-                      onChange={(e) => updateEngine({ endpoint: e.target.value })}
-                      placeholder="http://localhost:11434"
-                      className="w-full rounded-md bg-[#141519] border border-[#2f323e] px-3 py-1.5 text-xs text-slate-100 outline-none focus:border-[#ff6d5a]/70"
-                    />
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-                    Model:
-                  </span>
-                  {(MODEL_PRESETS[activeProvider.mode as Exclude<ProviderMode, 'builtin-smart'>] ?? []).map((preset) => {
-                    const currentModel =
-                      activeProvider.model || DEFAULT_MODELS[activeProvider.mode as Exclude<ProviderMode, 'builtin-smart'>];
-                    const isActive = currentModel === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => updateEngine({ model: preset.id })}
-                        className={`px-2 py-0.5 rounded text-[10px] font-medium border transition cursor-pointer ${
-                          isActive
-                            ? 'bg-white/12 text-white border-white/25'
-                            : 'bg-[#191a20] text-slate-400 border-[#2e323d] hover:text-slate-200'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+          <EngineSelector
+            provider={activeProvider}
+            keyDrawerOpen={keyDrawerOpen}
+            onToggleKeyDrawer={() => setKeyDrawerOpen((prev) => !prev)}
+            onUpdate={updateEngine}
+          />
 
           {/* Prompt textarea */}
           <div className="space-y-1.5">
@@ -547,13 +333,13 @@ export function CreatorStudio({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
                 <Cpu size={13} className="text-[#ff6d5a]" />
-                <span>Auto-Selected Skill Router</span>
+                <span>Skill routing</span>
               </div>
               <span className="text-[11px] text-slate-400">
                 {activeProvider.mode === 'builtin-smart'
                   ? liveRoute.traits.matchedKnownArchetype
                     ? `Offline template: ${offlineMatchLabel}`
-                    : `Unmatched offline prompt (${liveRoute.traits.suggestedTitle})`
+                    : `No offline template for "${liveRoute.traits.suggestedTitle}"`
                   : `${liveRoute.traits.suggestedTitle} · ${liveRoute.category}`}
               </span>
             </div>
@@ -575,7 +361,7 @@ export function CreatorStudio({
             {activeProvider.mode === 'builtin-smart' && !liveRoute.traits.matchedKnownArchetype && prompt.trim() && (
               <div className="rounded-md bg-amber-500/10 border border-amber-500/25 px-2.5 py-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Offline Templates covers 8 built-in engines (Arcade, Sudoku/Puzzle, Physics, Synth, Art, Timer, Converter, Study). Switch to live AI for custom apps like &ldquo;{liveRoute.traits.suggestedTitle}&rdquo;.
+                  The offline templates cover 8 app types (arcade, puzzle, physics, synth, art, timer, converter, study). Building &ldquo;{liveRoute.traits.suggestedTitle}&rdquo; offline gives you a {offlineMatchLabel} instead. Free-form apps need a language model:
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
@@ -590,7 +376,7 @@ export function CreatorStudio({
                     onClick={() => updateEngine({ mode: 'puter' })}
                     className="px-2 py-1 rounded bg-[#2d303c] text-slate-100 border border-white/10 font-medium cursor-pointer"
                   >
-                    Use Puter AI
+                    Use Puter
                   </button>
                 </div>
               </div>
@@ -625,90 +411,14 @@ export function CreatorStudio({
           </div>
 
           {/* Personalization Controls: Palette, Button Layout, Creator Name */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
-            <div className="rounded-lg bg-[#22242c] border border-[#2e323d] p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Palette size={13} className="text-[#ff6d5a]" />
-                  Color Palette
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  {selectedPalette ? selectedPalette.name : 'Auto'}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedPalette(null)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium border cursor-pointer ${
-                    selectedPalette === null
-                      ? 'bg-white/12 text-white border-white/25'
-                      : 'bg-[#191a20] text-slate-400 border-[#2e323d]'
-                  }`}
-                >
-                  Auto
-                </button>
-                {PRESET_PALETTES.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    title={p.name}
-                    aria-label={`Palette ${p.name}`}
-                    onClick={() => setSelectedPalette(p)}
-                    className={`h-6 w-6 rounded-md border transition-transform cursor-pointer ${
-                      selectedPalette?.id === p.id
-                        ? 'ring-2 ring-[#ff6d5a] scale-110 border-white'
-                        : 'border-white/15 hover:scale-105'
-                    }`}
-                    style={{ background: p.primary }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-lg bg-[#22242c] border border-[#2e323d] p-3 space-y-2.5">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300">
-                  <Layout size={13} className="text-slate-400" />
-                  Control Layout
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {LAYOUT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setButtonLayout(opt.id)}
-                      className={`px-2 py-1.5 rounded text-[11px] font-medium border transition cursor-pointer ${
-                        buttonLayout === opt.id
-                          ? 'bg-white/12 text-white border-white/25'
-                          : 'bg-[#191a20] text-slate-400 border-[#2e323d] hover:text-slate-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="creator-name-input"
-                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300"
-                >
-                  <User size={12} className="text-slate-400" />
-                  Made For (Optional)
-                </label>
-                <input
-                  id="creator-name-input"
-                  type="text"
-                  value={creatorName}
-                  onChange={(e) => setCreatorName(e.target.value)}
-                  placeholder="Your name..."
-                  className="w-full rounded-md bg-[#141519] border border-[#2f323e] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-[#ff6d5a]/70"
-                />
-              </div>
-            </div>
-          </div>
+          <PersonalizationControls
+            selectedPalette={selectedPalette}
+            setSelectedPalette={setSelectedPalette}
+            buttonLayout={buttonLayout}
+            setButtonLayout={setButtonLayout}
+            creatorName={creatorName}
+            setCreatorName={setCreatorName}
+          />
 
           {/* Live Build Progress */}
           {building && progress && (
@@ -767,7 +477,7 @@ export function CreatorStudio({
                       }}
                       className="px-2.5 py-1.5 rounded-md bg-[#ff6d5a]/15 hover:bg-[#ff6d5a]/25 text-[#ff8a7a] font-medium border border-[#ff6d5a]/35 transition cursor-pointer"
                     >
-                      Switch to Puter Free AI
+                      Switch to Puter
                     </button>
                   )}
                   {activeProvider.mode !== 'openrouter' && (
@@ -804,7 +514,7 @@ export function CreatorStudio({
           <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
             <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
             <span>
-              Toys run offline inside an isolated sandbox with zero ads or trackers. Built-in synthesizer needs no API key.
+              Apps run in a sandboxed iframe without network access. Offline templates need no key; any other engine sends your prompt to that provider.
             </span>
           </p>
 
@@ -823,7 +533,7 @@ export function CreatorStudio({
               className="px-4 py-2 rounded-lg bg-[#ff6d5a] hover:bg-[#f05a46] text-white font-semibold text-xs sm:text-sm disabled:opacity-60 transition inline-flex items-center gap-1.5 cursor-pointer"
             >
               <AppWindow size={15} />
-              {building ? 'Synthesizing...' : 'Create & Launch'}
+              {building ? 'Building...' : 'Create & Launch'}
             </button>
           </div>
         </form>

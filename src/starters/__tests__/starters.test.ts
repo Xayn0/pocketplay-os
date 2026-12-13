@@ -8,7 +8,7 @@ import {
   buildMiniEvoWalkerHtml,
   buildPocketSynthHtml,
   createDefaultStarterToys,
-  createFlagshipStudioApps,
+  createLinkedStudioApps,
   isTrustedHostedStudioApp,
   isTrustedHostedStudioUrl,
   type StarterBuildOptions,
@@ -46,7 +46,7 @@ const FORBIDDEN_PATTERNS: Array<{ label: string; regex: RegExp }> = [
 ];
 
 describe('PocketPlay OS Starter Toys', () => {
-  it('createDefaultStarterToys returns FlapSling, 3 Flagship AI Studios, and 4 handcrafted starters', () => {
+  it('createDefaultStarterToys returns FlapSling, the 3 linked studios, and 4 handcrafted starters', () => {
     const toys = createDefaultStarterToys();
     expect(toys).toHaveLength(8);
     expect(toys.map((t) => t.slug)).toEqual([
@@ -81,26 +81,26 @@ describe('PocketPlay OS Starter Toys', () => {
     }
   });
 
-  it('embeds all 3 trusted Flagship AI Studios with strict allowlist validation and offline fallback HTML', () => {
-    const studios = createFlagshipStudioApps();
+  it('links the 3 hosted studios with an exact URL allowlist and offline placeholder HTML', () => {
+    const studios = createLinkedStudioApps();
     expect(studios).toHaveLength(3);
     expect(studios.map((s) => ({ id: s.id, slug: s.slug, badge: s.badgeLabel, hostedUrl: s.hostedUrl }))).toEqual([
       {
         id: 'studio-mujoco-3d',
         slug: 'mujoco-rl-3d',
-        badge: 'Flagship 3D',
+        badge: '3D RL',
         hostedUrl: 'https://xayn0.github.io/mujoco-rl-3d/',
       },
       {
         id: 'studio-evobot-2d',
         slug: 'evobot-studio',
-        badge: '2D Robotics',
+        badge: 'Neuroevolution',
         hostedUrl: 'https://xayn0.github.io/evobot-studio/',
       },
       {
         id: 'studio-neurallab',
         slug: 'neural-lab-studio',
-        badge: '6 AI Labs',
+        badge: 'ML labs',
         hostedUrl: 'https://xayn0.github.io/neural-lab-studio/',
       },
     ]);
@@ -120,6 +120,10 @@ describe('PocketPlay OS Starter Toys', () => {
     expect(isTrustedHostedStudioUrl('https://xayn0.github.io.evil.com/mujoco-rl-3d/')).toBe(false);
     expect(isTrustedHostedStudioUrl('http://xayn0.github.io/mujoco-rl-3d/')).toBe(false);
     expect(isTrustedHostedStudioUrl('https://evil.example/app/')).toBe(false);
+    // Only the exact studio URLs, not any page on the shared github.io origin.
+    expect(isTrustedHostedStudioUrl('https://xayn0.github.io/some-other-repo/')).toBe(false);
+    expect(isTrustedHostedStudioUrl('https://xayn0.github.io/mujoco-rl-3d/../pocketplay-os/')).toBe(false);
+    expect(isTrustedHostedStudioUrl('https://xayn0.github.io/mujoco-rl-3d/?next=//evil.example')).toBe(false);
     expect(isTrustedHostedStudioApp({ ...studios[0], isStarter: false })).toBe(false);
   });
 

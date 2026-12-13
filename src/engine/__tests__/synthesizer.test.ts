@@ -13,7 +13,10 @@ import {
   isAiGeneratedHtml,
   patchCustomAppHtml,
   readBlueprint,
+  renderToyHtml,
   routeSkills,
+  describeHtmlOrigin,
+  blueprintFromTraits,
   synthesizeToy,
   verifyToyHtml,
 } from '../index';
@@ -106,6 +109,14 @@ function fakeAudioContext() {
   };
 }
 
+/** The parts of the JSDOM window this harness patches before toy scripts run. */
+interface PatchableWindow {
+  HTMLCanvasElement: { prototype: Record<string, unknown> };
+  HTMLElement: { prototype: Record<string, unknown> };
+  AudioContext: unknown;
+  PocketPlay?: unknown;
+}
+
 /** Executes a toy document in an isolated JSDOM window and exercises its UI. */
 async function runToy(html: string, opts: { bridge?: boolean } = {}): Promise<DomRun> {
   const modName = 'jsdom';
@@ -123,7 +134,7 @@ async function runToy(html: string, opts: { bridge?: boolean } = {}): Promise<Do
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     virtualConsole: vc,
-    beforeParse(win: Record<string, any>) {
+    beforeParse(win: PatchableWindow) {
       win.HTMLCanvasElement.prototype.getContext = function () {
         return stubCanvasContext();
       };
@@ -709,7 +720,7 @@ describe('providers', () => {
       expect(body.messages[0].content).toContain('HARD LIMIT');
       expect(latestHtml(app)).not.toContain('fonts.googleapis.com');
       expect(latestHtml(app)).toContain('<main>Poll</main>');
-      expect(app.versions[0].changelog).toContain('Built with Free Open AI (Pollinations)');
+      expect(app.versions[0].changelog).toContain('Built with Pollinations');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -791,7 +802,7 @@ describe('providers', () => {
     }
   });
 
-  it('supports Puter Free AI with both normalized string and array content formats', async () => {
+  it('supports Puter with both normalized string and array content formats', async () => {
     const html1 = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>body{touch-action:manipulation}</style></head><body><main>Sudoku</main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
     const chatStr = vi.fn().mockResolvedValue({ message: { content: html1 } });
     vi.stubGlobal('puter', { ai: { chat: chatStr } });
@@ -803,7 +814,7 @@ describe('providers', () => {
       expect(chatStr).toHaveBeenCalledTimes(1);
       expect(chatStr.mock.calls[0][1]).toEqual({ model: 'claude-sonnet-4', stream: false });
       expect(latestHtml(app)).toContain('<main>Sudoku</main>');
-      expect(app.versions[0].changelog).toContain('Built with Puter Free AI');
+      expect(app.versions[0].changelog).toContain('Built with Puter');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -935,3 +946,25 @@ describe('providers', () => {
     }
   });
 });
+
+describe('origin labelling and engine config', () => {
+  it('labels template, model and imported documents differently', async () => {
+    const app = await synthesizeToy({ prompt: 'neon dodger arcade game' });
+    expect(describeHtmlOrigin(latestHtml(app))).toBe('template');
+    expect(describeHtmlOrigin('<html><head><meta name="pp-origin" content="ai"></head><body></body></html>')).toBe('ai');
+    expect(describeHtmlOrigin('<html><body>hello</body></html>')).toBe('custom');
+  });
+
+  it('never passes an icon name to the engines as display text', () => {
+    const route = routeSkills('a budget tracker app with charts');
+    const bp = blueprintFromTraits(route.traits);
+    const base = {
+      title: 'Budget Tracker', icon: 'wallet', badgeColor: '#fff', buttonLayout: 'bottom' as const, customModes: [],
+      palette: { id: 'x', name: 'x', primary: '#ff6d5a', secondary: '#818cf8', bg: '#141519', surface: '#1e2027', text: '#f3f4f6', mode: 'dark' as const },
+    };
+    const cfgOf = (html: string) => JSON.parse(/var PP_CFG = (.*?);<\/script>/.exec(html)![1]) as { icon: string };
+    expect(cfgOf(renderToyHtml(bp, base)).icon).toBe('');
+    expect(cfgOf(renderToyHtml(bp, { ...base, icon: '🚀' })).icon).toBe('🚀');
+  });
+});
+

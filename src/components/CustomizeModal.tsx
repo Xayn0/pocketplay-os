@@ -7,7 +7,7 @@ import {
   type ToyApp,
   type ToyCustomization,
 } from '../types/os';
-import { ToyIcon } from './HomeScreen';
+import { ToyIcon } from './home/ToyIcon';
 
 const ICON_PRESETS = [
   'file-text',

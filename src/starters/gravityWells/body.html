@@ -1,0 +1,45 @@
+<div class="app">
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="orbitCanvas"></canvas>
+
+    <div class="hud-top">
+      <div class="hud-group">
+        <div class="pill"><span class="label">PRESET</span><span class="val" id="presetReadout">Binary Star</span></div>
+        <div class="pill"><span class="label">COMETS</span><span class="val sec" id="cometReadout">0</span></div>
+        <div class="pill"><span class="label">WELLS</span><span class="val" id="wellReadout">0</span></div>
+      </div>
+      <div class="hud-group">
+        __CREATOR_BADGE__
+      </div>
+    </div>
+
+    <div class="controls-panel" id="controlsBar" data-button-layout="__BUTTON_LAYOUT__">
+      <div class="row">
+        <div class="btn-row" id="presetRow">
+          <button class="btn active" data-preset="binary" type="button">Binary Star</button>
+          <button class="btn" data-preset="nebula" type="button">Ring Nebula</button>
+          <button class="btn" data-preset="chaos" type="button">Slingshot Chaos</button>
+          <button class="btn" data-preset="zerog" type="button">Zero-G Paint</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="btn-row" id="toolRow">
+          <button class="btn secondary active" data-tool="slingshot" type="button">Slingshot</button>
+          <button class="btn secondary" data-tool="attractor" type="button">Attractor</button>
+          <button class="btn secondary" data-tool="repulsor" type="button">Repulsor</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btnClearComets" type="button">Clear Comets</button>
+          <button class="btn active" id="btnPause" type="button">Pause</button>
+          <button class="btn active" id="btnMute" type="button">Chime On</button>
+        </div>
+      </div>
+
+      __CUSTOM_MODES_ROW__
+
+      <div class="tip" id="tipText">Drag anywhere to slingshot comets with live orbit preview &bull; Switch tool to place black/white holes</div>
+    </div>
+  </div>
+</div>
+

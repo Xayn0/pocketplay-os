@@ -1,0 +1,31 @@
+<div class="app">
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="evoCanvas"></canvas>
+
+    <div class="hud-top">
+      <div class="hud-group">
+        <div class="pill"><span class="label">GEN</span><span class="val" id="valGen">1</span></div>
+        <div class="pill"><span class="label">LIVE</span><span class="val" id="valLive">0.0m</span></div>
+        <div class="pill"><span class="label">BEST</span><span class="val sec" id="valBest">0.0m</span></div>
+        <div class="pill"><span class="label">FIT</span><span class="val" id="valFit">0</span></div>
+      </div>
+      <div class="hud-group">
+        <div class="pill"><span class="label">POP</span><span class="val" id="valAlive">8/8</span></div>
+        __CREATOR_BADGE__
+      </div>
+    </div>
+
+    <div class="progress-bar-wrap">
+      <div class="progress-fill" id="genProgress"></div>
+    </div>
+
+    <div class="controls" id="controlsBar" data-button-layout="__BUTTON_LAYOUT__">
+      <button class="btn active" data-speed="1" type="button">1x</button>
+      <button class="btn" data-speed="3" type="button">3x</button>
+      <button class="btn" data-speed="6" type="button">6x</button>
+      <button class="btn accent" id="btnNextGen" type="button">Next Gen</button>
+      <button class="btn" id="btnReset" type="button">Reset</button>
+    </div>
+  </div>
+</div>
+

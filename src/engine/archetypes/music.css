@@ -1,0 +1,16 @@
+.mx{display:flex;flex-direction:column;height:100%;padding:0 12px 8px;gap:8px}
+.mx-scope{flex:none;height:96px;border-radius:16px;background:var(--pp-surface);border:1px solid var(--pp-line)}
+.mx-grid{display:grid;grid-template-columns:52px repeat(16,minmax(0,1fr));gap:3px;height:100%;align-content:center}
+.mx-lab{font-size:10px;font-weight:800;color:var(--pp-muted);display:flex;align-items:center;text-transform:uppercase;letter-spacing:.04em}
+.mx-cell{aspect-ratio:1;min-height:16px;max-height:40px;border-radius:5px;border:1px solid var(--pp-line);background:color-mix(in srgb,var(--pp-surface) 85%,transparent);cursor:pointer;padding:0;transition:background .12s,transform .1s}
+.mx-cell.beat4{background:color-mix(in srgb,var(--pp-text) 9%,var(--pp-surface))}
+.mx-cell.on{background:var(--pp-primary);border-color:transparent;box-shadow:0 0 10px color-mix(in srgb,var(--pp-primary) 60%,transparent)}
+.mx-cell.drum.on{background:var(--pp-secondary)}
+.mx-cell.now{outline:2px solid var(--pp-text);outline-offset:-1px}
+.mx-keys{display:flex;gap:6px;height:100%;align-items:stretch;padding:4px 0}
+.mx-key{flex:1;min-width:0;border-radius:12px;border:1px solid var(--pp-line);background:linear-gradient(180deg,var(--pp-surface),color-mix(in srgb,var(--pp-primary) 12%,var(--pp-surface)));font-weight:800;font-size:13px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;cursor:pointer;transition:transform .08s,background .1s}
+.mx-key.down{transform:translateY(3px);background:var(--pp-primary);color:var(--pp-bg)}
+.mx-xy{position:relative;height:100%;border-radius:18px;background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--pp-secondary) 22%,transparent),transparent 70%),linear-gradient(135deg,var(--pp-surface),color-mix(in srgb,var(--pp-primary) 18%,var(--pp-surface)));border:1px solid var(--pp-line);touch-action:none;overflow:hidden}
+.mx-dot{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:var(--pp-primary);box-shadow:0 0 30px var(--pp-primary);opacity:0;transition:opacity .2s;pointer-events:none;left:50%;top:50%}
+.mx-xy.active .mx-dot{opacity:1}
+.mx-hint{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:12px;color:var(--pp-muted);pointer-events:none}

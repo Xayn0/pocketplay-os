@@ -1,7 +1,7 @@
 import { CheckCircle2, Clock, History, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import type { ToyApp } from '../types/os';
 import { SKILL_REGISTRY } from '../engine';
-import { formatBytes } from './HomeScreen';
+import { formatBytes } from './format';
 
 export interface TimeMachineModalProps {
   app: ToyApp;
