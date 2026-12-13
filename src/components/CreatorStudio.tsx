@@ -38,7 +38,7 @@ import {
 } from '../engine';
 import { hasEnvApiKeyForMode } from '../config/envKeys';
 import { utf8ByteLength, verifyAndRepairToy } from '../runtime';
-import { ToyIcon } from './HomeScreen';
+import { ToyIcon } from './home/ToyIcon';
 
 const PROMPT_IDEAS = [
   { label: 'Sudoku 9×9 Puzzle', prompt: 'Playable 9x9 Sudoku puzzle with Easy/Hard modes and pencil notes' },

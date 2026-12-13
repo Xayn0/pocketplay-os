@@ -18,7 +18,7 @@ import type { BuildProgressEvent, ToyApp } from '../types/os';
 import { describeHtmlOrigin, HTML_ORIGIN_LABEL, type HtmlOrigin } from '../engine';
 import { buildSandboxedSrcDoc, createAppStorageAdapter, createHostBridgeHandler } from '../runtime';
 import { isTrustedHostedStudioApp } from '../starters';
-import { ToyIcon } from './HomeScreen';
+import { ToyIcon } from './home/ToyIcon';
 
 const ORIGIN_TITLE: Record<HtmlOrigin, string> = {
   ai: 'This version was written by a language model',

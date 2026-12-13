@@ -17,7 +17,8 @@ import type { ButtonLayout, ProviderConfig, ProviderMode, ToyApp } from '../type
 import { DEFAULT_MODELS, MODEL_PRESETS } from '../engine';
 import { hasEnvApiKeyForMode } from '../config/envKeys';
 import { computeAppFootprintBytes, type OsPreferences } from '../runtime';
-import { WALLPAPERS, formatBytes } from './HomeScreen';
+import { formatBytes } from './format';
+import { WALLPAPERS } from './home/wallpapers';
 
 const PROVIDER_OPTIONS: Array<{ mode: ProviderMode; label: string; desc: string; badge?: string }> = [
   {
