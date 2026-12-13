@@ -159,6 +159,23 @@ describe('createHostBridgeHandler', () => {
     expect(getAppStorageData('app-b')).toEqual({ score: 'B' });
   });
 
+  it('drops every message while the iframe window is unknown', () => {
+    const sender = fakeWindow();
+    const onToast = vi.fn();
+    const handler = createHostBridgeHandler({
+      appId: 'app-a',
+      capabilities: ALL_ON,
+      getTargetWindow: () => null,
+      onToast,
+    });
+
+    handler(message(sender, rpc('app-a', 'storage.set', { key: 'x', value: 1 })));
+    handler(message(sender, { channel: 'pocketplay-bridge', appId: 'app-a', type: 'toast', payload: { message: 'hi' } }));
+    expect(sender.postMessage).not.toHaveBeenCalled();
+    expect(onToast).not.toHaveBeenCalled();
+    expect(getAppStorageData('app-a')).toEqual({});
+  });
+
   it('rejects mismatched event.source and mismatched appId', () => {
     const a = setup('app-a');
     const intruder = fakeWindow();
