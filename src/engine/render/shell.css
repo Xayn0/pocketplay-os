@@ -1,0 +1,53 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;width:100%;background:var(--pp-bg);color:var(--pp-text);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation;overscroll-behavior:none}
+button,input,select,textarea,output{font:inherit;color:inherit}
+#pp-app{position:relative;display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:radial-gradient(120% 70% at 50% -10%,color-mix(in srgb,var(--pp-primary) 14%,transparent),transparent 60%),var(--pp-bg)}
+.pp-header{order:0;display:flex;align-items:center;gap:8px;padding:10px 14px 4px;min-height:44px;flex-wrap:wrap}
+.pp-title{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;letter-spacing:-.01em;min-width:0}
+.pp-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:color-mix(in srgb,var(--pp-primary) 16%,transparent);color:var(--pp-primary);font-size:15px;flex:none}
+.pp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-sub{font-size:12px;color:var(--pp-muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-creator{margin-left:auto;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--pp-secondary) 18%,transparent);color:var(--pp-secondary);border:1px solid color-mix(in srgb,var(--pp-secondary) 40%,transparent);white-space:nowrap}
+.pp-modes{order:1;display:flex;gap:6px;overflow-x:auto;padding:4px 14px 8px;scrollbar-width:none;flex:none}
+.pp-modes::-webkit-scrollbar{display:none}
+.pp-pill{flex:none;min-height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--pp-line);background:var(--pp-surface);font-size:13px;font-weight:700;cursor:pointer;transition:transform .15s,background .2s,color .2s}
+.pp-pill.active{background:var(--pp-primary);color:var(--pp-bg);border-color:transparent}
+.pp-pill:active{transform:scale(.94)}
+.pp-stage{order:2;position:relative;flex:1;min-height:0;overflow:hidden}
+.pp-controls{order:3;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 12px 14px;z-index:10;flex:none}
+.pp-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--pp-line);background:var(--pp-surface);font-weight:700;font-size:14px;cursor:pointer;transition:transform .12s,background .2s,opacity .2s;touch-action:manipulation;white-space:nowrap}
+.pp-btn:active{transform:scale(.93)}
+.pp-btn.primary{background:var(--pp-primary);color:var(--pp-bg);border-color:transparent}
+.pp-btn.on{background:color-mix(in srgb,var(--pp-primary) 22%,var(--pp-surface));border-color:var(--pp-primary)}
+.pp-ico{font-size:16px;line-height:1}
+.pp-slider{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--pp-muted);padding:0 6px;min-height:44px}
+.pp-slider input{width:92px;accent-color:var(--pp-primary);touch-action:none}
+.pp-tabs{display:flex;gap:6px;justify-content:center;flex:none}
+.pp-tab{min-height:36px;padding:0 14px;border-radius:12px;border:1px solid var(--pp-line);background:transparent;font-weight:700;font-size:13px;cursor:pointer}
+.pp-tab.active{background:var(--pp-surface);border-color:var(--pp-primary);color:var(--pp-primary)}
+.pp-panel{display:none;flex:1;min-height:0}
+.pp-panel.active{display:block}
+.layout-bottom .pp-controls{order:3}
+.layout-top .pp-controls{order:1;padding:6px 12px 8px}
+.layout-top .pp-modes{order:2}
+.layout-top .pp-stage{order:3}
+.layout-floating-right .pp-controls{position:absolute;right:calc(10px + env(safe-area-inset-right));top:50%;transform:translateY(-50%);flex-direction:column;flex-wrap:nowrap;padding:8px;border-radius:22px;background:color-mix(in srgb,var(--pp-surface) 82%,transparent);border:1px solid var(--pp-line);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);max-height:78%;overflow-y:auto;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+.layout-floating-right .pp-btn{padding:0;width:48px}
+.layout-floating-right .pp-lbl,.layout-floating-right .pp-slider span{display:none}
+.layout-floating-right .pp-slider{padding:4px 0;min-height:0}
+.layout-floating-right .pp-slider input{width:44px;height:96px;writing-mode:vertical-lr;direction:rtl}
+.layout-floating-right .pp-stage{margin-right:76px}
+.layout-minimal .pp-controls{position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px;gap:6px;border-radius:999px;background:color-mix(in srgb,var(--pp-surface) 70%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:.45;transition:opacity .25s;flex-wrap:nowrap;max-width:calc(100% - 20px);overflow-x:auto}
+.layout-minimal .pp-controls:hover,.layout-minimal .pp-controls:focus-within,.layout-minimal .pp-controls:active{opacity:1}
+.layout-minimal .pp-lbl,.layout-minimal .pp-slider span,.layout-minimal .pp-sub{display:none}
+.layout-minimal .pp-btn{border-radius:999px;padding:0;width:44px}
+.pp-toast{position:absolute;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-20px);opacity:0;pointer-events:none;padding:10px 16px;border-radius:999px;background:var(--pp-text);color:var(--pp-bg);font-weight:700;font-size:13px;transition:all .25s;z-index:60;white-space:nowrap}
+.pp-toast.show{opacity:1;transform:translate(-50%,0)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.pp-vis-night .pp-stage{filter:brightness(.78) saturate(1.25) hue-rotate(-14deg)}
+.pp-vis-calm .pp-stage{filter:saturate(.72) brightness(1.03)}
+.pp-vis-neon .pp-stage{filter:saturate(1.6) contrast(1.08)}
+.pp-vis-retro .pp-stage{filter:contrast(1.2) sepia(.35)}
+.pp-vis-party .pp-stage{animation:pp-hue 6s linear infinite}
+@keyframes pp-hue{to{filter:hue-rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pp-vis-party .pp-stage{animation:none}}
