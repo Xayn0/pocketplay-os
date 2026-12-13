@@ -2,6 +2,8 @@
   "name": "pocketplay-os",
   "private": true,
   "version": "0.1.0",
+  "description": "Build, customize and play small sandboxed web apps from a text prompt, offline by default.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
