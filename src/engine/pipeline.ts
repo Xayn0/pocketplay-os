@@ -11,7 +11,13 @@ import type {
 } from '../types/os';
 import { resolveEffectiveProviderConfig } from '../config/envKeys';
 import { embedAiOrigin, extractTitleFromHtml } from './aiHtml';
-import { blueprintFromTraits, buildCustomization, capabilitiesFor, describeBlueprint, type ToyBlueprint } from './blueprint';
+import {
+  blueprintFromTraits,
+  buildCustomization,
+  capabilitiesFor,
+  describeBlueprint,
+  type ToyBlueprint,
+} from './blueprint';
 import { generateWithProvider, isRemoteProvider, PROVIDER_DISPLAY_NAMES } from './providers';
 import { renderToyHtml } from './render/document';
 import { routeSkills } from './skills';

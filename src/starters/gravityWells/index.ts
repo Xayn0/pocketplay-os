@@ -1,6 +1,13 @@
 import { PRESET_PALETTES, type ThemePalette, type ToyApp } from '../../types/os';
 import { utf8ByteLength } from '../../runtime/storage';
-import { creatorBadgeHtml, escapeHtml, renderStarterDocument, resolveStarterConfig, starterScript, type StarterBuildOptions } from '../shared/document';
+import {
+  creatorBadgeHtml,
+  escapeHtml,
+  renderStarterDocument,
+  resolveStarterConfig,
+  starterScript,
+  type StarterBuildOptions,
+} from '../shared/document';
 import body from './body.html?raw';
 import css from './style.css?raw';
 
