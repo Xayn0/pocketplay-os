@@ -1,7 +1,8 @@
 import { Script } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import * as runtimes from '../iframe-runtime';
-import { guardedEngine, stripHeader } from '../iframe-runtime';
+import { guardedEngine } from '../iframe-runtime';
+import { orderedFragments, stripDocHeader } from '../../lib/inlineScript';
 
 const SOURCES = Object.entries(runtimes).filter(
   (entry): entry is [string, string] => entry[0].endsWith('_JS') && typeof entry[1] === 'string',
@@ -49,7 +50,11 @@ describe('iframe runtime assembly', () => {
   });
 
   it('strips only the leading documentation block', () => {
-    expect(stripHeader('/** a */\n/** b */\nx();\n')).toBe('/** b */\nx();');
-    expect(stripHeader('x(); /** not a header */')).toBe('x(); /** not a header */');
+    expect(stripDocHeader('/** a */\n/** b */\nx();\n')).toBe('/** b */\nx();');
+    expect(stripDocHeader('x(); /** not a header */')).toBe('x(); /** not a header */');
+  });
+
+  it('orders glob-loaded fragments by their numeric file prefix', () => {
+    expect(orderedFragments({ './b/10-z.js': 'c', './b/02-y.js': 'b', './b/01-x.js': 'a' })).toEqual(['a', 'b', 'c']);
   });
 });

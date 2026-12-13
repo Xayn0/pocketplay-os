@@ -97,16 +97,17 @@ export default tseslint.config(
     rules: { ...sandboxRules, 'no-undef': 'off', 'no-unused-vars': 'off' },
   },
 
-  // Starter games: one classic-script IIFE each; `__BOOT__` is substituted
-  // with the build config before the script is inlined.
+  // Starter games: fragments joined into one strict-mode IIFE per game, so
+  // cross-file names cannot be resolved per file. `__BOOT__` is replaced with
+  // the build config before the script is inlined.
   {
-    files: ['src/starters/*/game.js'],
+    files: ['src/starters/*/game/*.js'],
     extends: [js.configs.recommended],
     languageOptions: {
       ecmaVersion: 2019,
       sourceType: 'script',
       globals: { ...globals.browser, __BOOT__: 'readonly' },
     },
-    rules: sandboxRules,
+    rules: { ...sandboxRules, 'no-undef': 'off', 'no-unused-vars': 'off' },
   },
 );

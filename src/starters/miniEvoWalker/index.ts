@@ -1,11 +1,14 @@
 import { PRESET_PALETTES, type ThemePalette, type ToyApp } from '../../types/os';
 import { utf8ByteLength } from '../../runtime/storage';
-import { creatorBadgeHtml, renderStarterDocument, resolveStarterConfig, type StarterBuildOptions } from '../shared/document';
+import { creatorBadgeHtml, renderStarterDocument, resolveStarterConfig, starterScript, type StarterBuildOptions } from '../shared/document';
 import body from './body.html?raw';
-import script from './game.js?raw';
 import css from './style.css?raw';
 
 const DEFAULT_PALETTE: ThemePalette = PRESET_PALETTES[2]; // Emerald Pulse
+
+const script = starterScript(
+  import.meta.glob<string>('./game/*.js', { query: '?raw', import: 'default', eager: true }),
+);
 
 export function buildMiniEvoWalkerHtml(options: StarterBuildOptions = {}): string {
   const config = resolveStarterConfig(options, 'Mini EvoBot', DEFAULT_PALETTE);

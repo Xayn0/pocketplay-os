@@ -1,3 +1,4 @@
+import { joinFragments, orderedFragments, stripDocHeader } from '../../lib/inlineScript';
 import type { ButtonLayout, ThemePalette } from '../../types/os';
 
 /**
@@ -6,7 +7,9 @@ import type { ButtonLayout, ThemePalette } from '../../types/os';
  *
  *   style.css  - the stylesheet; palette colors are `__PRIMARY__`-style tokens
  *   body.html  - the markup; per-build values are `__TOKEN__` placeholders
- *   game.js    - one classic-script IIFE; `__BOOT__` becomes the config object
+ *   game/NN-topic.js - the game code, split by responsibility into fragments
+ *                that `starterScript` joins (in file-name order) into one
+ *                strict-mode IIFE; `__BOOT__` becomes the config object
  *
  * `renderStarterDocument` fills the tokens and wraps the three parts in the
  * shared document skeleton. A token that is not supplied throws, so a typo
@@ -65,10 +68,13 @@ export function resolveStarterConfig(
   };
 }
 
-/** Removes a leading documentation block and normalizes line endings. */
-function normalize(src: string, stripDocHeader = false): string {
-  const lf = src.replace(/\r\n/g, '\n');
-  return (stripDocHeader ? lf.replace(/^\/\*\*[\s\S]*?\*\/\s*\n/, '') : lf).trimEnd();
+function normalize(src: string): string {
+  return src.replace(/\r\n/g, '\n').trimEnd();
+}
+
+/** Joins game fragments loaded with `import.meta.glob` into one strict-mode IIFE. */
+export function starterScript(modules: Readonly<Record<string, string>>): string {
+  return `(function () {\n  'use strict';\n\n${joinFragments(orderedFragments(modules))}\n})();`;
 }
 
 /** Replaces every `__NAME__` token; throws on tokens without a value. */
@@ -110,7 +116,7 @@ export function renderStarterDocument(
     BUTTON_LAYOUT: escapeHtml(config.buttonLayout),
     ...bodyTokens,
   });
-  const script = fillTokens(normalize(template.script, true), {
+  const script = fillTokens(stripDocHeader(template.script), {
     BOOT: safeJson({
       title: config.title,
       palette,
