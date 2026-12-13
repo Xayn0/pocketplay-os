@@ -27,6 +27,15 @@ const CATEGORY_ACCENT: Record<ToyCategory, string> = {
 };
 
 /** Origin of the current version of a user-made app (model, template or imported). */
+const CATEGORY_LABEL: Record<ToyCategory, string> = {
+  game: 'Game',
+  physics: 'Physics',
+  music: 'Music',
+  art: 'Art',
+  utility: 'Utility',
+  'ai-sim': 'AI sim',
+};
+
 function appOrigin(app: ToyApp): HtmlOrigin {
   const current = app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1];
   return describeHtmlOrigin(current?.html ?? '');
@@ -165,13 +174,13 @@ export function ToyCard({
           </span>
         ) : (
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded font-medium capitalize border ${
+            className={`inline-flex items-center px-2 py-0.5 rounded font-medium border ${
               isLight
                 ? 'bg-slate-100 text-slate-600 border-slate-200'
                 : 'bg-[#24262e] text-slate-300 border-white/10'
             }`}
           >
-            {app.category}
+            {CATEGORY_LABEL[app.category] ?? app.category}
           </span>
         )}
 
