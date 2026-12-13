@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Bot,
   Cpu,
-  ExternalLink,
   HardDrive,
   Image,
   KeyRound,
@@ -24,47 +22,45 @@ import { WALLPAPERS, formatBytes } from './HomeScreen';
 const PROVIDER_OPTIONS: Array<{ mode: ProviderMode; label: string; desc: string; badge?: string }> = [
   {
     mode: 'pollinations',
-    label: 'Free Open AI · Pollinations (No Key)',
-    desc: 'Fast, compact live AI HTML5 generation with zero API key required (1 request per 45s per IP).',
-    badge: 'Zero Key',
+    label: 'Pollinations (no key)',
+    desc: 'Public text-generation endpoint, no account or key. Rate-limited to about one request per 45 s per IP; prompts are sent to pollinations.ai.',
+    badge: 'No key',
   },
   {
     mode: 'puter',
-    label: 'Puter Free AI · Claude / GPT (No Key)',
-    desc: 'Access GPT-4o Mini, Claude Sonnet 4, Gemini 2.5 Flash & DeepSeek directly via Puter.js with zero API keys.',
-    badge: 'Free Models',
+    label: 'Puter (no key)',
+    desc: 'Hosted models through the Puter.js SDK, which may ask you to sign in to Puter. Prompts are sent to Puter.',
+    badge: 'No key',
   },
   {
     mode: 'openrouter',
-    label: 'OpenRouter (Free & Paid Models · BYOK)',
-    desc: 'Access Qwen3 Coder Free, Llama 3.3 70B Free, DeepSeek R1 Free, Claude & Gemini via one key.',
-    badge: 'Free Models',
+    label: 'OpenRouter (your key)',
+    desc: 'Many models, including some free ones, through one OpenRouter key stored in this browser.',
   },
   {
     mode: 'gemini',
-    label: 'Google Gemini (Free Tier · BYOK)',
-    desc: 'Bring your own Gemini API key stored locally in your browser (or .env.local).',
-    badge: 'Free Tier',
+    label: 'Google Gemini (your key)',
+    desc: 'Your Gemini API key, stored in this browser (or read from .env.local in development).',
   },
   {
     mode: 'claude',
-    label: 'Anthropic Claude (BYOK)',
-    desc: 'Bring your own Anthropic API key stored locally in your browser.',
+    label: 'Anthropic Claude (your key)',
+    desc: 'Your Anthropic API key, stored in this browser.',
   },
   {
     mode: 'openai',
-    label: 'OpenAI (BYOK)',
-    desc: 'Bring your own OpenAI API key stored locally in your browser.',
+    label: 'OpenAI (your key)',
+    desc: 'Your OpenAI API key, stored in this browser.',
   },
   {
     mode: 'ollama',
-    label: 'Local Ollama (On-Device / LAN)',
-    desc: 'Connect to your local Ollama server on this machine or LAN.',
+    label: 'Ollama (local)',
+    desc: 'An Ollama server on this machine or your network.',
   },
   {
     mode: 'builtin-smart',
-    label: 'Offline Templates · Built-In Smart Synthesizer',
-    desc: '100% offline, instant, free forever. Builds 8 curated app engines locally.',
+    label: 'Offline templates',
+    desc: 'No network and no model: the prompt is matched by keywords to one of 8 built-in templates and personalized.',
     badge: 'Offline',
   },
 ];
@@ -462,33 +458,10 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Companion Lab & Privacy */}
+          {/* Privacy */}
           <section className="space-y-2.5">
-            <a
-              href="https://xayn0.github.io/evobot-studio/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-between gap-3 rounded-lg bg-[#22242c] border border-[#2e323d] hover:border-[#434857] p-3.5 transition group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-8 w-8 rounded-md bg-[#191a20] border border-white/10 text-[#ff6d5a] flex items-center justify-center shrink-0">
-                  <Bot size={16} />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-100">Companion Lab: EvoBot Studio</div>
-                  <div className="text-[11px] text-slate-400 truncate">
-                    Train walking robots &amp; export 9:16 Reels
-                  </div>
-                </div>
-              </div>
-              <ExternalLink
-                size={14}
-                className="text-slate-400 group-hover:text-slate-200 transition shrink-0"
-              />
-            </a>
-
             <div className="flex items-center justify-between px-1 text-[11px] text-slate-400">
-              <span>100% local on-device OS · Zero ads or trackers</span>
+              <span>Apps and settings are stored in this browser. No ads, no analytics.</span>
               <a
                 href="./privacy.html"
                 target="_blank"

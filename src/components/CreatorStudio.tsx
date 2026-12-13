@@ -59,14 +59,14 @@ const LAYOUT_OPTIONS: Array<{ id: ButtonLayout; label: string }> = [
 ];
 
 const ENGINE_CHIPS: Array<{ mode: ProviderMode; label: string; isByok?: boolean }> = [
-  { mode: 'pollinations', label: 'Free Open AI (No Key)' },
-  { mode: 'puter', label: 'Puter AI (Free Claude/GPT)' },
-  { mode: 'openrouter', label: 'OpenRouter (Free/Paid)', isByok: true },
-  { mode: 'gemini', label: 'Gemini (Free Tier)', isByok: true },
+  { mode: 'pollinations', label: 'Pollinations (no key)' },
+  { mode: 'puter', label: 'Puter (no key)' },
+  { mode: 'openrouter', label: 'OpenRouter', isByok: true },
+  { mode: 'gemini', label: 'Gemini', isByok: true },
   { mode: 'claude', label: 'Claude', isByok: true },
   { mode: 'openai', label: 'OpenAI', isByok: true },
   { mode: 'ollama', label: 'Ollama' },
-  { mode: 'builtin-smart', label: 'Offline Templates' },
+  { mode: 'builtin-smart', label: 'Offline templates' },
 ];
 
 const BYOK_KEY_LINKS: Partial<Record<ProviderMode, { label: string; href: string }>> = {
@@ -175,7 +175,7 @@ export function CreatorStudio({
     if (building) return;
     const cleanPrompt = prompt.trim();
     if (!cleanPrompt) {
-      setError('Describe what you want to build first (or tap an Instant Idea below).');
+      setError('Describe what you want to build first, or pick one of the ideas below.');
       setProviderFailed(false);
       return;
     }
@@ -189,7 +189,7 @@ export function CreatorStudio({
     setProviderFailed(false);
     setProgress({
       stage: 'intake',
-      label: 'Starting synthesis pipeline...',
+      label: 'Starting build...',
       progress: 0.05,
     });
 
@@ -243,7 +243,7 @@ export function CreatorStudio({
       onCreated(app);
     } catch (err) {
       if (signal.aborted) return;
-      setError(err instanceof Error ? err.message : 'Failed to synthesize app.');
+      setError(err instanceof Error ? err.message : 'Failed to build the app.');
       setProviderFailed(targetProvider.mode !== 'builtin-smart');
       setBuilding(false);
     }
@@ -275,8 +275,8 @@ export function CreatorStudio({
               <h2 className="text-sm sm:text-base font-semibold leading-tight">App Builder</h2>
               <p className="text-xs text-slate-400 truncate">
                 {activeProvider.mode === 'builtin-smart'
-                  ? 'Offline Smart Synthesizer · 8 interactive OS engines'
-                  : `Live AI synthesis via ${PROVIDER_DISPLAY_NAMES[activeProvider.mode]}`}
+                  ? 'Offline: keyword routing to 8 built-in templates'
+                  : `Code written by ${PROVIDER_DISPLAY_NAMES[activeProvider.mode]}`}
               </p>
             </div>
           </div>
@@ -300,7 +300,7 @@ export function CreatorStudio({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 <Cpu size={13} className="text-[#ff6d5a]" />
-                AI Generation Engine
+                Engine
               </span>
               {(isByokMode(activeProvider.mode) || activeProvider.mode === 'ollama') && (
                 <button
@@ -547,13 +547,13 @@ export function CreatorStudio({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
                 <Cpu size={13} className="text-[#ff6d5a]" />
-                <span>Auto-Selected Skill Router</span>
+                <span>Skill routing</span>
               </div>
               <span className="text-[11px] text-slate-400">
                 {activeProvider.mode === 'builtin-smart'
                   ? liveRoute.traits.matchedKnownArchetype
                     ? `Offline template: ${offlineMatchLabel}`
-                    : `Unmatched offline prompt (${liveRoute.traits.suggestedTitle})`
+                    : `No offline template for "${liveRoute.traits.suggestedTitle}"`
                   : `${liveRoute.traits.suggestedTitle} · ${liveRoute.category}`}
               </span>
             </div>
@@ -575,7 +575,7 @@ export function CreatorStudio({
             {activeProvider.mode === 'builtin-smart' && !liveRoute.traits.matchedKnownArchetype && prompt.trim() && (
               <div className="rounded-md bg-amber-500/10 border border-amber-500/25 px-2.5 py-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Offline Templates covers 8 built-in engines (Arcade, Sudoku/Puzzle, Physics, Synth, Art, Timer, Converter, Study). Switch to live AI for custom apps like &ldquo;{liveRoute.traits.suggestedTitle}&rdquo;.
+                  The offline templates cover 8 app types (arcade, puzzle, physics, synth, art, timer, converter, study). Building &ldquo;{liveRoute.traits.suggestedTitle}&rdquo; offline gives you a {offlineMatchLabel} instead. Free-form apps need a language model:
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
@@ -590,7 +590,7 @@ export function CreatorStudio({
                     onClick={() => updateEngine({ mode: 'puter' })}
                     className="px-2 py-1 rounded bg-[#2d303c] text-slate-100 border border-white/10 font-medium cursor-pointer"
                   >
-                    Use Puter AI
+                    Use Puter
                   </button>
                 </div>
               </div>
@@ -767,7 +767,7 @@ export function CreatorStudio({
                       }}
                       className="px-2.5 py-1.5 rounded-md bg-[#ff6d5a]/15 hover:bg-[#ff6d5a]/25 text-[#ff8a7a] font-medium border border-[#ff6d5a]/35 transition cursor-pointer"
                     >
-                      Switch to Puter Free AI
+                      Switch to Puter
                     </button>
                   )}
                   {activeProvider.mode !== 'openrouter' && (
@@ -804,7 +804,7 @@ export function CreatorStudio({
           <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
             <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
             <span>
-              Toys run offline inside an isolated sandbox with zero ads or trackers. Built-in synthesizer needs no API key.
+              Apps run in a sandboxed iframe without network access. Offline templates need no key; any other engine sends your prompt to that provider.
             </span>
           </p>
 
@@ -823,7 +823,7 @@ export function CreatorStudio({
               className="px-4 py-2 rounded-lg bg-[#ff6d5a] hover:bg-[#f05a46] text-white font-semibold text-xs sm:text-sm disabled:opacity-60 transition inline-flex items-center gap-1.5 cursor-pointer"
             >
               <AppWindow size={15} />
-              {building ? 'Synthesizing...' : 'Create & Launch'}
+              {building ? 'Building...' : 'Create & Launch'}
             </button>
           </div>
         </form>

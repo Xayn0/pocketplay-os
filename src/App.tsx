@@ -233,7 +233,7 @@ export function App() {
       setRunnerEvolveOpen(false);
       const changelog = newApp.versions[newApp.versions.length - 1]?.changelog ?? '';
       const builtMatch = /Built with [^.)]+(?:\([^)]*\))?/.exec(changelog);
-      const fallbackMatch = /Built offline \(Smart Synthesizer[^)]*\)/.exec(changelog);
+      const fallbackMatch = /Built offline \(template fallback[^)]*\)/.exec(changelog);
       const suffix = builtMatch ? ` · ${builtMatch[0]}` : fallbackMatch ? ` · ${fallbackMatch[0]}` : '';
       notifySaved(`Created ${newApp.customization.title}!${suffix}`);
     },

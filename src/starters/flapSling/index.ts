@@ -33,7 +33,7 @@ export function createFlapSlingApp(): ToyApp {
     slug: 'flapsling',
     category: 'game',
     description:
-      'Original Flappy x Angry Birds arcade mashup! Pull the rubber slingshot, flap mid-air through sky-pillars, and obliterate glass, wood, and stone fortresses.',
+      'Slingshot launch plus flap-to-steer flight. Knock down glass, wood and stone fortresses across five hand-built stages, procedural stages after that, and an endless Bus Run.',
     isStarter: true,
     isDefaultGame: true,
     pinned: true,
@@ -60,8 +60,8 @@ export function createFlapSlingApp(): ToyApp {
       {
         version: 1,
         timestamp: now,
-        prompt: 'Flagship FlapSling arcade slingshot-flappy destruction game',
-        changelog: 'Initial release with 5 handcrafted fortresses, procedural Stage 6+, Endless Bus Run, and WebAudio SFX.',
+        prompt: 'FlapSling slingshot and flap arcade game',
+        changelog: 'Initial release: 5 hand-built fortresses, procedural stages from 6 on, endless Bus Run and Web Audio sound effects.',
         skillsUsed: ['arcade-2d', 'physics-sandbox', 'audio-synth', 'mobile-os-ux', 'personal-customizer'],
         html,
         sizeBytes: utf8ByteLength(html),

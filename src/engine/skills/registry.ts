@@ -8,7 +8,7 @@ export const SKILL_REGISTRY: Record<SkillId, SkillDefinition> = {
   'mobile-os-ux': {
     id: 'mobile-os-ux',
     name: 'Mobile OS UX',
-    tagline: 'Thumb-first, safe-area aware, 60fps mobile ergonomics.',
+    tagline: 'Thumb-first, safe-area aware mobile ergonomics.',
     category: 'core',
     keywords: ['app', 'phone', 'mobile', 'tap', 'swipe', 'touch', 'button', 'layout'],
     guidelines: [
@@ -38,7 +38,7 @@ export const SKILL_REGISTRY: Record<SkillId, SkillDefinition> = {
   'arcade-2d': {
     id: 'arcade-2d',
     name: 'Arcade 2D',
-    tagline: '60fps canvas games, mashup mechanics, juice and high scores.',
+    tagline: 'Canvas games, mashup mechanics, juice and high scores.',
     category: 'game',
     keywords: [
       'game', 'arcade', 'flappy', 'bird', 'snake', 'brick', 'breakout', 'shooter', 'shoot', 'dodge', 'dodger',

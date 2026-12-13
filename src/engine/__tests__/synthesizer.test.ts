@@ -720,7 +720,7 @@ describe('providers', () => {
       expect(body.messages[0].content).toContain('HARD LIMIT');
       expect(latestHtml(app)).not.toContain('fonts.googleapis.com');
       expect(latestHtml(app)).toContain('<main>Poll</main>');
-      expect(app.versions[0].changelog).toContain('Built with Free Open AI (Pollinations)');
+      expect(app.versions[0].changelog).toContain('Built with Pollinations');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -802,7 +802,7 @@ describe('providers', () => {
     }
   });
 
-  it('supports Puter Free AI with both normalized string and array content formats', async () => {
+  it('supports Puter with both normalized string and array content formats', async () => {
     const html1 = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>body{touch-action:manipulation}</style></head><body><main>Sudoku</main><script>window.PocketPlay && window.PocketPlay.reportError;</script></body></html>';
     const chatStr = vi.fn().mockResolvedValue({ message: { content: html1 } });
     vi.stubGlobal('puter', { ai: { chat: chatStr } });
@@ -814,7 +814,7 @@ describe('providers', () => {
       expect(chatStr).toHaveBeenCalledTimes(1);
       expect(chatStr.mock.calls[0][1]).toEqual({ model: 'claude-sonnet-4', stream: false });
       expect(latestHtml(app)).toContain('<main>Sudoku</main>');
-      expect(app.versions[0].changelog).toContain('Built with Puter Free AI');
+      expect(app.versions[0].changelog).toContain('Built with Puter');
     } finally {
       vi.unstubAllGlobals();
     }

@@ -325,7 +325,7 @@ function detectBrowserOnline(): boolean {
  * Computes the default AI generation provider when the user has not explicitly saved one:
  * - In automated test environments (Vitest / jsdom / Playwright webdriver) or when offline: `builtin-smart`.
  * - In a real online browser: prefers a configured `.env.local` provider key if present,
- *   otherwise defaults to keyless `pollinations` (Free Open AI · Zero Key).
+ *   otherwise defaults to keyless `pollinations`.
  */
 export function getDefaultProviderConfig(options?: {
   online?: boolean;

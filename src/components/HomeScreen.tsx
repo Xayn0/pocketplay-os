@@ -214,7 +214,7 @@ function providerStatusLabel(provider: ProviderConfig): { label: string; isOnlin
     case 'pollinations':
       return { label: 'Pollinations AI', isOnlineAi: true };
     case 'puter':
-      return { label: 'Puter Free AI', isOnlineAi: true };
+      return { label: 'Puter', isOnlineAi: true };
     case 'openrouter':
       return { label: 'OpenRouter AI', isOnlineAi: true };
     case 'gemini':
@@ -227,7 +227,7 @@ function providerStatusLabel(provider: ProviderConfig): { label: string; isOnlin
       return { label: 'Local Ollama', isOnlineAi: true };
     case 'builtin-smart':
     default:
-      return { label: 'Offline Engine', isOnlineAi: false };
+      return { label: 'Offline templates', isOnlineAi: false };
   }
 }
 
@@ -349,15 +349,6 @@ export function HomeScreen({
                 OS
               </span>
             </div>
-
-            <a
-              href="https://xayn0.github.io/evobot-studio/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`hidden sm:inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition whitespace-nowrap ${secondaryBtn}`}
-            >
-              EvoBot Studio ↗
-            </a>
           </div>
 
           {/* Right: Engine Status + Theme + Actions */}

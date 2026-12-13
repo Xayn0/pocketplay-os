@@ -126,30 +126,22 @@ describe('PocketPlay OS UI', () => {
     expect(screen.queryByTestId('toy-icon-beatbox-16')).not.toBeInTheDocument();
   });
 
-  it('shows EvoBot Studio cross-links, Privacy Policy links, sandbox note, and origin badges on user-made toys', async () => {
+  it('shows Privacy Policy links, the sandbox note, and origin badges on user-made toys', async () => {
     render(<App />);
 
     // Starters show no origin badge
     expect(screen.queryByTestId('badge-ai-made')).not.toBeInTheDocument();
     expect(screen.queryByTestId('badge-template')).not.toBeInTheDocument();
 
-    // EvoBot Studio link pill in HomeScreen status bar
-    const homeEvoLink = screen.getByRole('link', { name: /EvoBot Studio/i });
-    expect(homeEvoLink).toHaveAttribute('href', 'https://xayn0.github.io/evobot-studio/');
-
-    // Settings modal has Companion Lab card and Privacy Policy link
+    // Settings modal links the privacy policy
     fireEvent.click(screen.getByTestId('btn-settings'));
-    expect(screen.getByRole('link', { name: /Companion Lab: EvoBot Studio/i })).toHaveAttribute(
-      'href',
-      'https://xayn0.github.io/evobot-studio/',
-    );
     expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', './privacy.html');
     fireEvent.click(screen.getByRole('button', { name: /Close Settings/i }));
 
     // Creator Studio has the sandbox note; an offline build is labelled as a template, not as AI output
     fireEvent.click(screen.getByTestId('btn-create-toy'));
     expect(
-      screen.getByText(/Toys run offline inside an isolated sandbox with zero ads or trackers/i),
+      screen.getByText(/Apps run in a sandboxed iframe without network access/i),
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('creator-prompt-input'), {

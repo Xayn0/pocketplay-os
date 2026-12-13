@@ -33,7 +33,7 @@ export function createPocketSynthApp(): ToyApp {
     slug: 'beatbox-16',
     category: 'music',
     description:
-      '16-step pocket WebAudio groovebox with Kick, Snare, Hi-Hat, Sub Bass, Synth Lead, live oscilloscope, 4 instant groove presets, and playable octave touch pads.',
+      '16-step Web Audio groovebox: kick, snare, hi-hat, sub bass and lead voices, an oscilloscope, 4 presets and playable pads.',
     isStarter: true,
     isDefaultGame: false,
     pinned: true,

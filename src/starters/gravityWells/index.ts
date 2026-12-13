@@ -54,7 +54,7 @@ export function createGravityWellsApp(): ToyApp {
     slug: 'gravity-wells',
     category: 'physics',
     description:
-      '60fps Symplectic Euler N-body orbital & gravity wells sandbox! Slingshot comets with live trajectory preview, place black holes & repulsors, and explore 4 cosmic presets.',
+      'N-body orbit sandbox using semi-implicit (symplectic) Euler. Slingshot comets with a trajectory preview, place attractor and repulsor wells, and try four presets.',
     isStarter: true,
     isDefaultGame: false,
     pinned: true,
@@ -82,9 +82,9 @@ export function createGravityWellsApp(): ToyApp {
         version: 1,
         timestamp: now,
         prompt:
-          'Gravity Wells 60fps Symplectic Euler N-body orbital sandbox with slingshot trajectory preview, attractor/repulsor wells, 4 cosmic presets, and periapsis harmonic chimes',
+          'Gravity Wells N-body orbit sandbox with slingshot trajectory preview, attractor/repulsor wells, 4 presets and chimes on close passes',
         changelog:
-          'Initial release with Symplectic Euler N-body orbits, live dashed trajectory preview, attractor/repulsor wells, and harmonic orbital chimes.',
+          'Initial release: symplectic Euler N-body orbits, dashed trajectory preview, attractor/repulsor wells and chimes.',
         skillsUsed: ['physics-sandbox', 'canvas-art', 'audio-synth', 'mobile-os-ux', 'personal-customizer'],
         html,
         sizeBytes: utf8ByteLength(html),

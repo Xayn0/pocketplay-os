@@ -111,14 +111,14 @@ export const MODEL_PRESETS: Record<Exclude<ProviderMode, 'builtin-smart'>, reado
 };
 
 export const PROVIDER_DISPLAY_NAMES: Record<ProviderMode, string> = {
-  pollinations: 'Free Open AI (Pollinations)',
-  puter: 'Puter Free AI (Claude / GPT)',
+  pollinations: 'Pollinations',
+  puter: 'Puter',
   openrouter: 'OpenRouter',
   gemini: 'Google Gemini',
   claude: 'Anthropic Claude',
   openai: 'OpenAI',
   ollama: 'Local Ollama',
-  'builtin-smart': 'Built-In Smart Synthesizer',
+  'builtin-smart': 'offline templates',
 };
 
 const DEFAULT_ENDPOINTS: Record<Exclude<ProviderMode, 'builtin-smart'>, string> = {
@@ -398,7 +398,7 @@ async function callPollinations(cfg: ProviderConfig, system: string, req: Provid
       throw new ProviderError(
         'pollinations',
         'http',
-        `Free Pollinations AI cooldown (1 reply every 45s per IP). ${retryHint}switch to Puter Free AI or paste a free Gemini / OpenRouter key.`,
+        `Pollinations cooldown (1 reply every 45s per IP). ${retryHint}switch to Puter or paste a free Gemini / OpenRouter key.`,
         402,
       );
     }
@@ -413,7 +413,7 @@ async function callPollinations(cfg: ProviderConfig, system: string, req: Provid
     throw new ProviderError(
       'pollinations',
       'empty',
-      'Pollinations hit its 1,500-token anonymous cap before closing </html>. Try a shorter prompt, retry in 45s, or switch to Puter Free AI / Gemini / OpenRouter for larger apps.',
+      'Pollinations hit its 1,500-token anonymous cap before closing </html>. Try a shorter prompt, retry in 45s, or switch to Puter / Gemini / OpenRouter for larger apps.',
     );
   }
   return content;
@@ -427,7 +427,7 @@ async function loadPuterSdk(timeoutMs = PUTER_SDK_TIMEOUT_MS): Promise<PuterLike
     return g.puter;
   }
   if (typeof document === 'undefined' || !document.head) {
-    throw new ProviderError('puter', 'config', 'Puter Free AI requires a browser environment');
+    throw new ProviderError('puter', 'config', 'Puter requires a browser environment');
   }
   if (!puterLoadPromise) {
     puterLoadPromise = new Promise<PuterLike>((resolve, reject) => {
@@ -509,7 +509,7 @@ async function callPuter(cfg: ProviderConfig, system: string, req: ProviderReque
       chatPromise,
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new ProviderError('puter', 'timeout', 'Puter Free AI request timed out')),
+          () => reject(new ProviderError('puter', 'timeout', 'Puter request timed out')),
           timeoutMs,
         );
         if (req.signal) {
@@ -520,7 +520,7 @@ async function callPuter(cfg: ProviderConfig, system: string, req: ProviderReque
     ]);
     const text = normalizePuterOutput(result);
     if (!text.trim()) {
-      throw new ProviderError('puter', 'empty', 'Puter Free AI returned an empty response');
+      throw new ProviderError('puter', 'empty', 'Puter returned an empty response');
     }
     return text;
   } catch (err) {
@@ -528,7 +528,7 @@ async function callPuter(cfg: ProviderConfig, system: string, req: ProviderReque
     const msg = err instanceof Error ? err.message : typeof err === 'object' && err !== null && 'error' in err
       ? String((err as { error?: { message?: unknown } }).error?.message ?? JSON.stringify(err))
       : String(err);
-    throw new ProviderError('puter', 'network', msg || 'Puter Free AI request failed');
+    throw new ProviderError('puter', 'network', msg || 'Puter request failed');
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     if (onAbort && req.signal) req.signal.removeEventListener('abort', onAbort);

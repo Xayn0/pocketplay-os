@@ -143,7 +143,7 @@ export async function generateHtml(
       // Never silently replace a failed remote AI request with a random offline template unless explicitly requested.
       if (!allowOfflineFallback) throw err;
       const msg = err instanceof Error ? err.message : String(err);
-      notes.push(`Built offline (Smart Synthesizer fallback: ${msg}). Provider ${effectiveProvider.mode} unavailable, used builtin-smart instead.`);
+      notes.push(`Built offline (template fallback: ${msg}). Provider ${effectiveProvider.mode} unavailable, used the offline templates (builtin-smart) instead.`);
       await emit('synthesize', 'Provider unavailable — switching to the built-in engine', 0.5, { detail: msg, skills });
     }
   } else {

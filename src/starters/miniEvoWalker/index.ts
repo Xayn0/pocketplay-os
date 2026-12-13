@@ -33,7 +33,7 @@ export function createMiniEvoWalkerApp(): ToyApp {
     slug: 'mini-evobot',
     category: 'ai-sim',
     description:
-      'Pocket 2D neuroevolution robotics lab! Watch 8 articulated stick-walkers learn to walk via tiny neural nets with live fitness graphs and 1x / 3x / 6x training speeds.',
+      '2D neuroevolution: 8 stick walkers with small neural-network controllers learn to walk, with a fitness graph and 1x / 3x / 6x training speed.',
     isStarter: true,
     isDefaultGame: false,
     pinned: true,

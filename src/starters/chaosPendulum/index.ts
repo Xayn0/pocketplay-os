@@ -33,7 +33,7 @@ export function createChaosPendulumApp(): ToyApp {
     slug: 'chaos-pendulum-lab',
     category: 'physics',
     description:
-      '4th-order Runge-Kutta (RK4) double pendulum lab! Launch up to 10 ghost pendulums offset by 0.001 rad across Moon, Earth, Mars, and Jupiter gravity.',
+      'Double pendulum integrated with fourth-order Runge-Kutta (RK4). Up to 10 ghost pendulums start 0.001 rad apart to show chaotic divergence, under Moon, Earth, Mars or Jupiter gravity.',
     isStarter: true,
     isDefaultGame: false,
     pinned: true,
@@ -61,7 +61,7 @@ export function createChaosPendulumApp(): ToyApp {
         version: 1,
         timestamp: now,
         prompt: 'Chaos Pendulum Lab with RK4 physics, 1-10 ghosts at 0.001 rad offset, drag-to-throw, gravity presets, and pentatonic chimes',
-        changelog: 'Initial release with exact RK4 integrator, luminous ghost trails, and WebAudio velocity chimes.',
+        changelog: 'Initial release: RK4 integrator, ghost trails and Web Audio chimes.',
         skillsUsed: ['physics-sandbox', 'canvas-art', 'audio-synth', 'mobile-os-ux', 'personal-customizer'],
         html,
         sizeBytes: utf8ByteLength(html),
