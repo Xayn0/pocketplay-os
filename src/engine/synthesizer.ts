@@ -15,6 +15,13 @@ export { readBlueprint, blueprintFromTraits, describeBlueprint, type ToyBlueprin
 export { resolvePalette } from './palette';
 export { renderToyHtml } from './render/document';
 export { verifyToyHtml } from './verifyToy';
-export { isAiGeneratedHtml, extractTitleFromHtml, patchCustomAppHtml } from './aiHtml';
+export {
+  isAiGeneratedHtml,
+  extractTitleFromHtml,
+  patchCustomAppHtml,
+  describeHtmlOrigin,
+  HTML_ORIGIN_LABEL,
+  type HtmlOrigin,
+} from './aiHtml';
 export { synthesizeToy, type SynthesizeRequest } from './pipeline';
 export { evolveToy, planEvolution, type EvolveOptions } from './evolve';

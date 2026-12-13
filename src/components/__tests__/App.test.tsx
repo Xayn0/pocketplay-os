@@ -126,11 +126,12 @@ describe('PocketPlay OS UI', () => {
     expect(screen.queryByTestId('toy-icon-beatbox-16')).not.toBeInTheDocument();
   });
 
-  it('shows EvoBot Studio cross-links, Privacy Policy links, sandbox note, and AI-Made badge on user-generated toys', async () => {
+  it('shows EvoBot Studio cross-links, Privacy Policy links, sandbox note, and origin badges on user-made toys', async () => {
     render(<App />);
 
-    // Starters should not show AI-Made badge
+    // Starters show no origin badge
     expect(screen.queryByTestId('badge-ai-made')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('badge-template')).not.toBeInTheDocument();
 
     // EvoBot Studio link pill in HomeScreen status bar
     const homeEvoLink = screen.getByRole('link', { name: /EvoBot Studio/i });
@@ -145,7 +146,7 @@ describe('PocketPlay OS UI', () => {
     expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', './privacy.html');
     fireEvent.click(screen.getByRole('button', { name: /Close Settings/i }));
 
-    // Creator Studio has sandbox transparency note, and synthesized toy displays AI-Made badge
+    // Creator Studio has the sandbox note; an offline build is labelled as a template, not as AI output
     fireEvent.click(screen.getByTestId('btn-create-toy'));
     expect(
       screen.getByText(/Toys run offline inside an isolated sandbox with zero ads or trackers/i),
@@ -157,16 +158,17 @@ describe('PocketPlay OS UI', () => {
     fireEvent.click(screen.getByTestId('creator-submit-btn'));
 
     await screen.findByTestId('toy-runner-iframe', {}, { timeout: 5000 });
-    expect(within(screen.getByTestId('toy-runner')).getByTestId('badge-ai-made')).toHaveTextContent('AI-Made');
+    expect(within(screen.getByTestId('toy-runner')).getByTestId('badge-template')).toHaveTextContent('Template');
+    expect(within(screen.getByTestId('toy-runner')).queryByTestId('badge-ai-made')).not.toBeInTheDocument();
 
     // Report Modal has Privacy Policy link
     fireEvent.click(screen.getByTestId('runner-report-btn'));
     expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', './privacy.html');
     fireEvent.click(screen.getByRole('button', { name: /Close Report Modal/i }));
 
-    // Return home and verify AI-Made badge shows on the generated toy card
+    // Return home and verify the template badge on the generated toy card
     fireEvent.click(screen.getByTestId('runner-home-btn'));
-    expect(within(screen.getByTestId('os-home-screen')).getByTestId('badge-ai-made')).toHaveTextContent('AI-Made');
+    expect(within(screen.getByTestId('os-home-screen')).getByTestId('badge-template')).toHaveTextContent('Template');
   });
 
   it('remounts the clean srcdoc when a toy navigates its frame, then halts repeat offenders', async () => {

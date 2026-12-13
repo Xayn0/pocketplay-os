@@ -3,7 +3,7 @@ import { partsFor } from '../archetypes';
 import type { ToyBlueprint } from '../blueprint';
 import { RUNTIME_JS } from '../iframe-runtime';
 import { escHtml, inlineJson, safeColor, slugify } from '../util';
-import { renderIconHtml } from './icons';
+import { isIconName, renderIconHtml } from './icons';
 import shellStaticCss from './shell.css?raw';
 
 /** Shell stylesheet shared by every built-in toy: palette variables, layout modes, controls. */
@@ -23,7 +23,9 @@ export function renderToyHtml(bp: ToyBlueprint, c: ToyCustomization, slug = slug
   const modes = c.customModes.filter((m, i, a) => m.trim() && a.indexOf(m) === i && m !== 'Classic');
   const cfg = {
     title: c.title,
-    icon: c.icon,
+    // Engines draw this next to the title (e.g. the arcade start screen), so only
+    // emoji are passed; icon names like "wallet" are rendered as SVG in the header.
+    icon: isIconName(c.icon) ? '' : c.icon,
     slug,
     archetype: bp.archetype,
     palette: {

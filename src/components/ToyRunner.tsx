@@ -15,9 +15,16 @@ import {
   X,
 } from 'lucide-react';
 import type { BuildProgressEvent, ToyApp } from '../types/os';
+import { describeHtmlOrigin, HTML_ORIGIN_LABEL, type HtmlOrigin } from '../engine';
 import { buildSandboxedSrcDoc, createAppStorageAdapter, createHostBridgeHandler } from '../runtime';
 import { isTrustedHostedStudioApp } from '../starters';
 import { ToyIcon } from './HomeScreen';
+
+const ORIGIN_TITLE: Record<HtmlOrigin, string> = {
+  ai: 'This version was written by a language model',
+  template: 'Built offline from a built-in template',
+  custom: 'Imported or custom HTML',
+};
 
 const QUICK_EVOLVE_CHIPS = [
   { label: 'Light Mode', prompt: 'switch to light mode' },
@@ -83,6 +90,8 @@ export function ToyRunner({
     () => app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1],
     [app],
   );
+
+  const activeOrigin = describeHtmlOrigin(activeVersion?.html ?? '');
 
   const builtSrcDoc = useMemo(
     () => (isHostedStudio ? '' : buildSandboxedSrcDoc(app, activeVersion)),
@@ -236,10 +245,11 @@ export function ToyRunner({
               )}
               {!app.isStarter && (
                 <span
-                  data-testid="badge-ai-made"
+                  data-testid={`badge-${activeOrigin}`}
+                  title={ORIGIN_TITLE[activeOrigin]}
                   className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#ff6d5a]/12 text-[#ff8a7a] border border-[#ff6d5a]/25 text-[10px] font-medium shrink-0"
                 >
-                  AI-Made
+                  {HTML_ORIGIN_LABEL[activeOrigin]}
                 </span>
               )}
             </div>

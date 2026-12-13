@@ -47,8 +47,15 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ProviderConfig, ToyApp, ToyCategory } from '../types/os';
+import { describeHtmlOrigin, HTML_ORIGIN_LABEL, type HtmlOrigin } from '../engine';
 import { computeAppFootprintBytes } from '../runtime';
 import { isTrustedHostedStudioApp } from '../starters';
+
+/** Origin of the current version of a user-made app (model, template or imported). */
+function appOrigin(app: ToyApp): HtmlOrigin {
+  const current = app.versions.find((v) => v.version === app.currentVersion) ?? app.versions[app.versions.length - 1];
+  return describeHtmlOrigin(current?.html ?? '');
+}
 
 export interface WallpaperOption {
   id: string;
@@ -647,14 +654,14 @@ export function HomeScreen({
                         </span>
                       ) : !app.isStarter ? (
                         <span
-                          data-testid="badge-ai-made"
+                          data-testid={`badge-${appOrigin(app)}`}
                           className={`inline-flex items-center px-2 py-0.5 rounded font-medium border ${
                             isLight
                               ? 'bg-rose-50 text-rose-700 border-rose-200'
                               : 'bg-[#ff6d5a]/10 text-[#ff8a7a] border-[#ff6d5a]/25'
                           }`}
                         >
-                          AI-Made
+                          {HTML_ORIGIN_LABEL[appOrigin(app)]}
                         </span>
                       ) : (
                         <span

@@ -1,5 +1,10 @@
 import { escHtml } from '../util';
 
+/** True for lucide-style icon names ("wallet", "book-open"); false for emoji or other text. */
+export function isIconName(icon: string): boolean {
+  return /^[a-z0-9-]+$/i.test(icon.trim());
+}
+
 function escSvg(paths: string): string {
   return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 }
@@ -45,7 +50,7 @@ export function renderIconHtml(icon: string): string {
     case 'sparkles':
       return escSvg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>');
     default:
-      if (/^[a-z0-9-]+$/i.test(icon.trim())) {
+      if (isIconName(icon)) {
         return escSvg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6"/>');
       }
       return escHtml(icon);

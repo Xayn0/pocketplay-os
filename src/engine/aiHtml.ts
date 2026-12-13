@@ -72,3 +72,24 @@ export function patchCustomAppHtml(html: string, customization: ToyCustomization
   }
   return out;
 }
+
+/** Where a version's HTML came from, for honest labelling in the UI. */
+export type HtmlOrigin = 'ai' | 'template' | 'custom';
+
+/**
+ * `ai`: written by a remote model (`pp-origin` meta). `template`: rendered by the
+ * built-in offline templates (`generator` meta). `custom`: anything else, such as
+ * an imported or remixed document.
+ */
+export function describeHtmlOrigin(html: string): HtmlOrigin {
+  if (isAiGeneratedHtml(html)) return 'ai';
+  if (/<meta\b[^>]*name=["']generator["'][^>]*content=["']PocketPlay OS builtin-smart["']/i.test(html)) return 'template';
+  return 'custom';
+}
+
+/** Badge text for a user-made app's current version. */
+export const HTML_ORIGIN_LABEL: Record<HtmlOrigin, string> = {
+  ai: 'AI-Made',
+  template: 'Template',
+  custom: 'Custom',
+};

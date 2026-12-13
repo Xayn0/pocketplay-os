@@ -13,7 +13,10 @@ import {
   isAiGeneratedHtml,
   patchCustomAppHtml,
   readBlueprint,
+  renderToyHtml,
   routeSkills,
+  describeHtmlOrigin,
+  blueprintFromTraits,
   synthesizeToy,
   verifyToyHtml,
 } from '../index';
@@ -943,3 +946,25 @@ describe('providers', () => {
     }
   });
 });
+
+describe('origin labelling and engine config', () => {
+  it('labels template, model and imported documents differently', async () => {
+    const app = await synthesizeToy({ prompt: 'neon dodger arcade game' });
+    expect(describeHtmlOrigin(latestHtml(app))).toBe('template');
+    expect(describeHtmlOrigin('<html><head><meta name="pp-origin" content="ai"></head><body></body></html>')).toBe('ai');
+    expect(describeHtmlOrigin('<html><body>hello</body></html>')).toBe('custom');
+  });
+
+  it('never passes an icon name to the engines as display text', () => {
+    const route = routeSkills('a budget tracker app with charts');
+    const bp = blueprintFromTraits(route.traits);
+    const base = {
+      title: 'Budget Tracker', icon: 'wallet', badgeColor: '#fff', buttonLayout: 'bottom' as const, customModes: [],
+      palette: { id: 'x', name: 'x', primary: '#ff6d5a', secondary: '#818cf8', bg: '#141519', surface: '#1e2027', text: '#f3f4f6', mode: 'dark' as const },
+    };
+    const cfgOf = (html: string) => JSON.parse(/var PP_CFG = (.*?);<\/script>/.exec(html)![1]) as { icon: string };
+    expect(cfgOf(renderToyHtml(bp, base)).icon).toBe('');
+    expect(cfgOf(renderToyHtml(bp, { ...base, icon: '🚀' })).icon).toBe('🚀');
+  });
+});
+
