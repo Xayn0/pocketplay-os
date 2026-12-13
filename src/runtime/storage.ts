@@ -316,43 +316,31 @@ function detectAutomatedTestEnvironment(): boolean {
   return false;
 }
 
-function detectBrowserOnline(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return navigator.onLine !== false;
-}
-
 /**
- * Computes the default AI generation provider when the user has not explicitly saved one:
- * - In automated test environments (Vitest / jsdom / Playwright webdriver) or when offline: `builtin-smart`.
- * - In a real online browser: prefers a configured `.env.local` provider key if present,
- *   otherwise defaults to keyless `pollinations`.
+ * Default engine when the user has not saved one: the offline templates, so
+ * nothing leaves the device until the user picks a provider. The only
+ * exception is a developer key in `.env.local` (VITE_*), which is an explicit
+ * local opt-in and is ignored in automated test environments.
  */
 export function getDefaultProviderConfig(options?: {
-  online?: boolean;
   isTestEnv?: boolean;
   env?: Record<string, string | boolean | undefined>;
 }): ProviderConfig {
   const isTestEnv = options?.isTestEnv ?? detectAutomatedTestEnvironment();
-  const online = options?.online ?? detectBrowserOnline();
-  if (isTestEnv || !online) {
-    return { ...DEFAULT_PROVIDER_CONFIG };
+  if (!isTestEnv) {
+    const envPreferred = getPreferredEnvProviderConfig(options?.env);
+    if (envPreferred) return envPreferred;
   }
-  const envPreferred = getPreferredEnvProviderConfig(options?.env);
-  if (envPreferred) return envPreferred;
-  return { mode: 'pollinations', model: 'openai' };
+  return { ...DEFAULT_PROVIDER_CONFIG };
 }
 
 /**
- * One-time migration for returning v1 users whose stored provider defaulted to `builtin-smart`
- * before keyless live AI shipped. Never runs in automated tests or offline sessions.
+ * Earlier builds silently switched stored `builtin-smart` users to the
+ * Pollinations endpoint. A saved choice is never changed now; this only
+ * records that the old migration step has been passed.
  */
 export function migrateLegacyProviderIfNeeded(prefs: OsPreferences): OsPreferences {
   if (prefs.providerMigratedV2) return prefs;
-  if (detectAutomatedTestEnvironment() || !detectBrowserOnline()) return prefs;
-  const parsed = readJson(STORAGE_KEYS.provider);
-  if (isPlainObject(parsed) && parsed.mode === 'builtin-smart') {
-    saveProviderConfig(getDefaultProviderConfig({ online: true, isTestEnv: false }));
-  }
   return savePreferences({ providerMigratedV2: true });
 }
 

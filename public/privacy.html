@@ -90,13 +90,14 @@
   </div>
 
   <section id="offline">
-    <h2>1. Default Zero-API Offline Mode</h2>
-    <p>PocketPlay OS runs 100% locally on your device. No personal data, analytics, crash telemetry, or advertising identifiers are collected, stored on remote servers, or shared with third parties. The app contains no ads and no third-party tracking SDKs, and it does not require an account or sign-in.</p>
+    <h2>1. Default offline mode</h2>
+    <p>By default PocketPlay OS builds apps from built-in templates on your device, with no network requests. No personal data, analytics, crash telemetry, or advertising identifiers are collected, stored on remote servers, or shared with third parties. The app contains no ads and no third-party tracking SDKs, and it does not require an account or sign-in.</p>
   </section>
 
   <section id="byok">
-    <h2>2. Optional BYOK / Local Ollama Mode</h2>
-    <p>If you opt in via Settings to connect your own Gemini, Claude, or OpenAI API key, or a local Ollama endpoint, your keys and prompts remain in your browser's local storage and are sent solely to the provider endpoint you configured. We never see them, and nothing is routed through any server we operate.</p>
+    <h2>2. Optional model providers</h2>
+    <p>If you choose a model provider in the App Builder or Settings (Pollinations, Puter, OpenRouter, Gemini, Claude, OpenAI or a local Ollama server), your prompt and, when you evolve an app, its current HTML are sent directly from your browser to that provider. API keys you paste are stored in your browser's local storage and sent only to the provider you configured. Nothing is routed through a server we operate.</p>
+    <p>The three linked studios on the home screen (MuJoCo RL 3D, EvoBot 2D, NeuralLab) are separate web apps loaded from xayn0.github.io when you open them.</p>
     <p>This mode is off by default. Your use of a third-party provider is governed by that provider's own terms and privacy policy. You can remove your key at any time in Settings.</p>
   </section>
 

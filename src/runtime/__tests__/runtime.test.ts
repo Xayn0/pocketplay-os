@@ -19,6 +19,7 @@ import {
   loadPreferences,
   loadProviderConfig,
   getDefaultProviderConfig,
+  migrateLegacyProviderIfNeeded,
   removeAppStorageValue,
   resetVault,
   rollbackAppVersion,
@@ -836,14 +837,11 @@ describe('storage vault', () => {
     localStorage.setItem('pocketplay:v1:provider', JSON.stringify({ mode: 'bogus' }));
     expect(loadProviderConfig()).toEqual({ mode: 'builtin-smart' });
 
-    // Real online browser default: pollinations when no env key; env key preferred when present; builtin-smart when offline.
-    expect(getDefaultProviderConfig({ online: true, isTestEnv: false, env: {} })).toEqual({
-      mode: 'pollinations',
-      model: 'openai',
-    });
+    // Default is the offline engine: nothing is sent anywhere until the user picks a provider.
+    // A developer .env.local key is an explicit local opt-in.
+    expect(getDefaultProviderConfig({ isTestEnv: false, env: {} })).toEqual({ mode: 'builtin-smart' });
     expect(
       getDefaultProviderConfig({
-        online: true,
         isTestEnv: false,
         env: { VITE_OPENROUTER_API_KEY: 'sk-or-env' },
       }),
@@ -852,9 +850,16 @@ describe('storage vault', () => {
       apiKey: 'sk-or-env',
       model: 'qwen/qwen3-coder:free',
     });
-    expect(getDefaultProviderConfig({ online: false, isTestEnv: false, env: {} })).toEqual({
+    expect(getDefaultProviderConfig({ isTestEnv: true, env: { VITE_OPENROUTER_API_KEY: 'sk-or-env' } })).toEqual({
       mode: 'builtin-smart',
     });
+  });
+
+  it('never switches a saved offline engine to a network provider', () => {
+    saveProviderConfig({ mode: 'builtin-smart' });
+    const prefs = migrateLegacyProviderIfNeeded(loadPreferences());
+    expect(prefs.providerMigratedV2).toBe(true);
+    expect(loadProviderConfig()).toEqual({ mode: 'builtin-smart' });
   });
 
   it('resetVault wipes apps and app data but keeps preferences', () => {
